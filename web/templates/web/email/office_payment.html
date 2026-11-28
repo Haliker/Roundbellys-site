@@ -1,0 +1,7 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;"><strong>{{ pr.name }}</strong> ({{ pr.email }}) paid <strong>${{ co.paid_total|floatformat:"2g" }}</strong> by {{ co.card|default:"card" }}.</p>
+<p>For: {{ pr.description }}<br>Amount ${{ co.amount|floatformat:"2g" }} + card fee ${{ co.fee|floatformat:"2g" }}.</p>
+{% if co.receipt_url %}<p><a href="{{ co.receipt_url }}" style="color:#a3281c;">Square receipt</a></p>{% endif %}
+{% if office_link %}{% include "web/email/_button.html" with href=office_link label="Open the catering request" %}{% endif %}
+{% endblock %}

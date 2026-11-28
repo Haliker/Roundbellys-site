@@ -442,3 +442,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: 3
 .check input { margin-top: .3rem; width: 1.2rem; height: 1.2rem; }
 .tbl--import td { overflow-wrap: anywhere; }
 .tbl--import td:first-child { width: 38%; }
+
+/* Pay page (Square) */
+.paybox { border: 2px solid var(--ink); border-radius: var(--r); padding: 1.5rem; background: var(--paper); box-shadow: 6px 6px 0 var(--yellow); }
+.paybox--done { border-color: #2e7d3a; box-shadow: 6px 6px 0 #2e7d3a; }
+.paybox__amount { font-family: var(--display); font-size: clamp(2.4rem, 9vw, 3.4rem); line-height: 1; margin: 0; }
+.paybox .h3 { margin-top: 1.5rem; }
+.paybox form { margin: 1rem 0 .5rem; }

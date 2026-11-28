@@ -1,0 +1,1 @@
+Paid online: ${{ co.paid_total|floatformat:"2g" }} from {{ pr.name }}

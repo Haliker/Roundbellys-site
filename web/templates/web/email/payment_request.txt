@@ -1,0 +1,16 @@
+Hi {{ pr.name }},
+
+Here's your payment link for: {{ pr.description }}
+
+Amount due: ${{ pr.amount|floatformat:"2g" }}
+
+{% if card_ok %}PAY BY CARD ONLINE: ${{ card_total|floatformat:"2g" }} (includes a {{ pct }}% card processing fee)
+{{ pay_link }}
+
+{% endif %}PAY BY CHECK{% if card_ok %} (no fee){% endif %}: make it out to Roundbelly's Pizza for ${{ pr.amount|floatformat:"2g" }} and mail it to {{ site.address }}{% if pr.catering %}, or hand it to us at your tasting{% endif %}.
+
+Questions? Just reply, or call {{ site.phone }}.
+
+Thank you!
+Adam
+Roundbelly's Pizza

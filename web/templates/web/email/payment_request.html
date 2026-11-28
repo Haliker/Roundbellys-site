@@ -1,0 +1,14 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Hi {{ pr.name }},</p>
+<p>Here's your payment link for <strong>{{ pr.description }}</strong>.</p>
+<p style="font-family:'Arial Black',Arial,sans-serif;font-size:30px;margin:8px 0 0;">${{ pr.amount|floatformat:"2g" }}</p>
+<p style="margin-top:0;color:#6b5f55;font-family:Arial,sans-serif;font-size:14px;">Amount due</p>
+{% if card_ok %}
+{% include "web/email/_button.html" with href=pay_link label="Pay by card" %}
+<p style="font-family:Arial,sans-serif;font-size:14px;margin-top:0;">By card: ${{ card_total|floatformat:"2g" }}, which includes a {{ pct }}% card processing fee.</p>
+{% endif %}
+<p><strong>Pay by check{% if card_ok %} (no fee){% endif %}:</strong> make it out to Roundbelly's Pizza for ${{ pr.amount|floatformat:"2g" }} and mail it to {{ site.address }}{% if pr.catering %}, or hand it to us at your tasting{% endif %}.</p>
+<p>Questions? Just reply, or call {{ site.phone }}.</p>
+<p>Thank you!<br>Adam<br>Roundbelly's Pizza</p>
+{% endblock %}

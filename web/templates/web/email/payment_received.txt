@@ -1,0 +1,9 @@
+Hi {{ pr.name }},
+
+Thank you! We received your payment of ${{ co.paid_total|floatformat:"2g" }} for {{ pr.description }}.
+{% if co.receipt_url %}
+Square receipt: {{ co.receipt_url }}
+{% endif %}
+We'll be in touch with the next steps. Questions? Just reply, or call {{ site.phone }}.
+
+Roundbelly's Pizza

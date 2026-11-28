@@ -1,0 +1,10 @@
+{% extends "admin/change_form.html" %}
+{% block submit_buttons_bottom %}
+{% if not original or original.status == "open" %}
+<div class="submit-row" style="margin-bottom:0;">
+  <input type="submit" value="Save and email the pay link" name="_email" style="background:#a3281c;">
+  <p style="margin:0 0 0 1em;align-self:center;">Saves, then emails the customer the link to pay.{% if original.emailed_at %} Last emailed {{ original.emailed_at|date:"M j, g:i A" }}.{% endif %}</p>
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

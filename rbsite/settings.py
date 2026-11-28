@@ -117,3 +117,12 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+
+# Square (Roundbelly's own Square account). Without a token + location, card payment is simply not offered.
+SQUARE_ACCESS_TOKEN = os.environ.get("SQUARE_ACCESS_TOKEN", "")
+SQUARE_LOCATION_ID = os.environ.get("SQUARE_LOCATION_ID", "")
+SQUARE_ENVIRONMENT = os.environ.get("SQUARE_ENVIRONMENT", "production")  # or "sandbox" for testing
+SQUARE_WEBHOOK_SIGNATURE_KEY = os.environ.get("SQUARE_WEBHOOK_SIGNATURE_KEY", "")
+SQUARE_WEBHOOK_URL = os.environ.get("SQUARE_WEBHOOK_URL", "")  # exactly as entered in Square, e.g. https://roundbellyspizza.com/square/webhook/
+SQUARE_VERSION = os.environ.get("SQUARE_VERSION", "2026-09-16")
+SQUARE_CARD_FEE_PCT = os.environ.get("SQUARE_CARD_FEE_PCT", "3")  # added to catering / office pay links paid by card

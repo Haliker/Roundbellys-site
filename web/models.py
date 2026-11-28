@@ -362,7 +362,8 @@ class EmailLog(models.Model):
     STATUSES = [(WAITING, "Sending"), (SENT, "Sent"), (FAILED, "Failed"), (DEMO, "Demo - not sent")]
     KINDS = [("seller_welcome", "Seller page link to parent"), ("order_receipt", "Order receipt to buyer"),
              ("seller_new_order", "New order note to parent"), ("coordinator_welcome", "Dashboard link to coordinator"),
-             ("group_message", "Coordinator message to families")]
+             ("group_message", "Coordinator message to families"), ("payment_request", "Pay link to customer"),
+             ("payment_received", "Payment thank-you to customer"), ("office_payment", "Payment alert to office")]
     kind = models.CharField(max_length=24, choices=KINDS)
     to = models.EmailField()
     subject = models.CharField(max_length=200)
@@ -377,3 +378,70 @@ class EmailLog(models.Model):
 
     def __str__(self):
         return f"{self.subject} -> {self.to}"
+
+
+# ---------------------------------------------------------------- Square payments
+class PaymentRequest(models.Model):
+    """Something the office asks a customer to pay online (a catering deposit, a balance...). The customer opens
+    /pay/<token>/ - no login - and pays by card through Square (3% card fee added), or by check."""
+    OPEN, PAID, CANCELLED = "open", "paid", "cancelled"
+    STATUSES = [(OPEN, "Waiting for payment"), (PAID, "Paid"), (CANCELLED, "Cancelled")]
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    catering = models.ForeignKey(CateringRequest, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="payment_requests")
+    name = models.CharField("customer name", max_length=100)
+    email = models.EmailField("customer email")
+    description = models.CharField(max_length=200, help_text="What it's for, e.g. Deposit for your June 14 graduation party")
+    amount = models.DecimalField(max_digits=9, decimal_places=2, help_text="Before the card fee.")
+    token = models.CharField(max_length=40, unique=True, default=new_token)
+    emailed_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    paid_total = models.DecimalField("paid in total (incl. card fee)", max_digits=9, decimal_places=2, null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "payment request"
+
+    def __str__(self):
+        return f"{self.description} - ${self.amount:,.2f} ({self.get_status_display()})"
+
+
+class SquareCheckout(models.Model):
+    """One trip to Square's payment page. For a fundraiser buyer it holds the order until Square says it's paid -
+    only then does a real Order get made, so unpaid card orders never show up anywhere."""
+    FUNDRAISER, REQUEST = "fundraiser", "request"
+    OPEN, PAID = "open", "paid"
+    kind = models.CharField(max_length=12, choices=[(FUNDRAISER, "Fundraiser order"), (REQUEST, "Payment request")])
+    status = models.CharField(max_length=6, choices=[(OPEN, "Not paid (yet)"), (PAID, "Paid")], default=OPEN)
+    token = models.CharField(max_length=40, unique=True, default=new_token)
+    # fundraiser order waiting for payment
+    seller = models.ForeignKey("Seller", null=True, blank=True, on_delete=models.PROTECT, related_name="checkouts")
+    buyer_name = models.CharField(max_length=100, blank=True)
+    buyer_phone = models.CharField(max_length=30, blank=True)
+    buyer_email = models.EmailField(blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    lines = models.JSONField(default=list, blank=True, help_text="[flavor, size, qty, unit price]")
+    order = models.OneToOneField("Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="checkout")
+    # payment request
+    payment_request = models.ForeignKey(PaymentRequest, null=True, blank=True, on_delete=models.CASCADE,
+                                        related_name="checkouts")
+    amount = models.DecimalField(max_digits=9, decimal_places=2, help_text="What it pays for (before any card fee).")
+    fee = models.DecimalField("card fee charged", max_digits=9, decimal_places=2, default=0)
+    link_id = models.CharField(max_length=80, blank=True)
+    square_order_id = models.CharField(max_length=80, blank=True, db_index=True)
+    url = models.URLField(max_length=500, blank=True)
+    payment_id = models.CharField(max_length=80, blank=True)
+    paid_total = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True)
+    card = models.CharField(max_length=60, blank=True)
+    receipt_url = models.URLField(max_length=500, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "card payment"
+
+    def __str__(self):
+        who = self.buyer_name or (self.payment_request.name if self.payment_request_id else "")
+        return f"{who} ${self.amount + self.fee:,.2f} ({self.get_status_display()})"

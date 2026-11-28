@@ -472,3 +472,172 @@ from django.core.mail.backends.base import BaseEmailBackend  # noqa: E402
 class BrokenBackend(BaseEmailBackend):
     def send_messages(self, messages):
         raise OSError("mail server down")
+
+
+class FakeSquare:
+    """Stands in for Square's API: payment links, orders and payments, kept in memory."""
+    def __init__(self):
+        self.links, self.orders, self.payments, self.calls = {}, {}, {}, []
+
+    def __call__(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == "/v2/online-checkout/payment-links":
+            n = len(self.links) + 1
+            oid = f"ORDER{n}"
+            total = sum(int(li["base_price_money"]["amount"]) * int(li["quantity"]) for li in body["order"]["line_items"])
+            self.orders[oid] = {"id": oid, "total": total, "tenders": [], "body": body}
+            self.links[f"LINK{n}"] = oid
+            return {"payment_link": {"id": f"LINK{n}", "order_id": oid, "url": f"https://square.test/pay/{n}"}}
+        if path.startswith("/v2/orders/"):
+            o = self.orders[path.rsplit("/", 1)[1]]
+            return {"order": {"id": o["id"], "tenders": [{"payment_id": p} for p in o["tenders"]]}}
+        if path.startswith("/v2/payments/"):
+            return {"payment": self.payments[path.rsplit("/", 1)[1]]}
+        raise AssertionError(path)
+
+    def pay(self, oid, cents=None, status="COMPLETED", location="LOC1"):
+        pid = f"PAY{len(self.payments) + 1}"
+        self.payments[pid] = {"id": pid, "status": status, "order_id": oid, "location_id": location,
+                              "total_money": {"amount": cents if cents is not None else self.orders[oid]["total"]},
+                              "card_details": {"card": {"card_brand": "VISA", "last_4": "4242"}},
+                              "receipt_url": "https://squareup.test/receipt/x"}
+        self.orders[oid]["tenders"].append(pid)
+        return pid
+
+
+@override_settings(SQUARE_ACCESS_TOKEN="tok", SQUARE_LOCATION_ID="LOC1", SQUARE_WEBHOOK_SIGNATURE_KEY="sig",
+                   SQUARE_WEBHOOK_URL="https://roundbellyspizza.com/square/webhook/", SQUARE_CARD_FEE_PCT="3")
+class SquareTest(TestCase):
+    def setUp(self):
+        from unittest import mock
+        from .models import Fundraiser, Seller
+        self.fake = FakeSquare()
+        p = mock.patch("web.square.api", self.fake)
+        p.start()
+        self.addCleanup(p.stop)
+        today = timezone.localdate()
+        self.f = Fundraiser.objects.create(group="Test Tigers", coordinator="Coach", coordinator_email="c@example.com",
+                                           sale_start=today, sale_end=today + timedelta(days=10), status="open")
+        self.s = Seller.objects.create(fundraiser=self.f, first_name="Jake", parent_email="amy@example.com")
+
+    def _card_order(self, **over):
+        data = {"q_cheese_10": "2", "q_deluxe_gf": "1", "buyer_name": "Grandma", "buyer_email": "gma@example.com",
+                "buyer_phone": "574-555-0101", "payment": "card", "website": ""}
+        data.update(over)
+        return self.client.post(reverse("web:order_page", args=[self.s.code]), data)
+
+    def test_card_order_goes_to_square_and_only_counts_once_paid(self):
+        from .models import Order, SquareCheckout
+        r = self._card_order()
+        self.assertRedirects(r, "https://square.test/pay/1", fetch_redirect_response=False)
+        co = SquareCheckout.objects.get()
+        self.assertEqual((co.amount, co.fee, co.status), (D("36"), D("0"), "open"))  # 2 x $10 + $16, group absorbs fee
+        body = self.fake.calls[0][2]
+        self.assertEqual(body["pre_populated_data"], {"buyer_email": "gma@example.com", "buyer_phone_number": "+15745550101"})
+        self.assertIn(reverse("web:card_return", args=[self.s.code, co.token]), body["checkout_options"]["redirect_url"])
+        self.assertEqual(Order.objects.count(), 0)          # nothing shows until Square says paid
+        back = reverse("web:card_return", args=[self.s.code, co.token])
+        self.assertContains(self.client.get(back), "checking with Square")
+        self.fake.pay("ORDER1")
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.get(back)
+        self.assertRedirects(r, reverse("web:order_thanks", args=[self.s.code]))
+        o = Order.objects.get()
+        self.assertEqual((o.payment, o.collected, o.total, o.pizzas, o.how), ("card", True, D("36"), 3, "online"))
+        self.assertContains(self.client.get(reverse("web:order_thanks", args=[self.s.code])), "Paid by card")
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["amy@example.com", "gma@example.com"])
+        t = self.f.totals()
+        self.assertEqual((t["card"], t["credit"]), (D("36"), D("34.92")))
+        # coming back again (or the webhook) never makes a second order
+        self.client.get(back)
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_short_or_wrong_payments_are_not_accepted(self):
+        from .models import Order, SquareCheckout
+        from . import square
+        self._card_order()
+        co = SquareCheckout.objects.get()
+        self.fake.pay("ORDER1", cents=100)                         # paid less
+        self.fake.pay("ORDER1", status="PENDING")                  # not finished
+        self.fake.pay("ORDER1", location="OTHER")                  # another Square location
+        self.assertFalse(square.confirm(co))
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_webhook_needs_a_valid_signature_and_records_the_payment(self):
+        import base64, hashlib, hmac, json
+        from .models import Order, SquareCheckout
+        self._card_order()
+        pid = self.fake.pay("ORDER1")
+        body = json.dumps({"type": "payment.updated", "data": {"object": {"payment": {"id": pid, "order_id": "ORDER1"}}}})
+        url = reverse("web:square_webhook")
+        r = self.client.post(url, body, content_type="application/json", HTTP_X_SQUARE_HMACSHA256_SIGNATURE="nope")
+        self.assertEqual(r.status_code, 403)
+        sig = base64.b64encode(hmac.new(b"sig", ("https://roundbellyspizza.com/square/webhook/" + body).encode(),
+                                        hashlib.sha256).digest()).decode()
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post(url, body, content_type="application/json", HTTP_X_SQUARE_HMACSHA256_SIGNATURE=sig)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(SquareCheckout.objects.get().status, "paid")
+        self.assertEqual(Order.objects.get().buyer_name, "Grandma")
+
+    def test_square_down_offers_pay_later(self):
+        from unittest import mock
+        from . import square
+        with mock.patch("web.square.api", side_effect=square.SquareError("Square said 500")):
+            r = self._card_order()
+        self.assertContains(r, "Card payment isn")
+        self.assertContains(r, "Grandma")  # what they typed is kept
+
+    @override_settings(SQUARE_ACCESS_TOKEN="")
+    def test_no_card_choice_without_square(self):
+        r = self.client.get(reverse("web:order_page", args=[self.s.code]))
+        self.assertNotContains(r, "Pay by card now")
+        r = self._card_order()
+        self.assertEqual(r.status_code, 200)  # card isn't a valid choice
+
+    def test_catering_deposit_link_paid_by_card(self):
+        from .models import CateringRequest, PaymentRequest
+        from django.contrib.auth.models import User
+        cr = CateringRequest.objects.create(
+            name="Pat Doe", email="pat@example.com", phone="574-555-0199", event_type="Graduation party",
+            event_date=date(2027, 6, 12), start_time=time(17, 0), address="1 Main St", style="truck", guests=100,
+            had_pizza="yes", venue_ok="yes", est_total=D("1500"), est_deposit=D("375"))
+        admin_user = User.objects.create_superuser("office", "o@example.com", "pw")
+        self.client.force_login(admin_user)
+        r = self.client.post(reverse("admin:web_cateringrequest_changelist"),
+                             {"action": "make_deposit_link", "_selected_action": [cr.pk]})
+        pr = PaymentRequest.objects.get()
+        self.assertRedirects(r, reverse("admin:web_paymentrequest_change", args=[pr.pk]))
+        self.assertEqual((pr.amount, pr.email), (D("375"), "pat@example.com"))
+        self.assertIn("graduation party on June 12, 2027", pr.description)
+        r = self.client.post(reverse("admin:web_paymentrequest_change", args=[pr.pk]), {
+            "status": "open", "name": pr.name, "email": pr.email, "description": pr.description, "amount": "400.00",
+            "checkouts-TOTAL_FORMS": "0", "checkouts-INITIAL_FORMS": "0", "_email": "1"})
+        self.assertRedirects(r, reverse("admin:web_paymentrequest_change", args=[pr.pk]))
+        m = mail.outbox[-1]
+        self.assertEqual(m.to, ["pat@example.com"])
+        self.assertIn("$400.00", m.body)
+        self.assertIn("$412.00", m.body)           # + 3% by card
+        self.assertIn(reverse("web:pay", args=[pr.token]), m.body)
+        self.client.logout()
+        page = self.client.get(reverse("web:pay", args=[pr.token]))
+        self.assertContains(page, "Pay $412.00 by card")
+        self.assertContains(page, "Pay by check")
+        r = self.client.post(reverse("web:pay", args=[pr.token]))
+        self.assertRedirects(r, "https://square.test/pay/1", fetch_redirect_response=False)
+        lines = self.fake.calls[0][2]["order"]["line_items"]
+        self.assertEqual([li["base_price_money"]["amount"] for li in lines], [40000, 1200])
+        co = pr.checkouts.get()
+        self.fake.pay(co.square_order_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            page = self.client.get(reverse("web:pay_done", args=[pr.token, co.token]))
+        self.assertContains(page, "Paid. Thank you!")
+        pr.refresh_from_db()
+        cr.refresh_from_db()
+        self.assertEqual((pr.status, pr.paid_total), ("paid", D("412.00")))
+        self.assertIn("paid online, $412.00 (Visa ending 4242)", cr.office_notes)
+        to = sorted(m.to[0] for m in mail.outbox[-2:])
+        self.assertEqual(to, ["adam@roundbellyspizza.com", "pat@example.com"])
+        # a paid link can't be paid again
+        self.client.post(reverse("web:pay", args=[pr.token]))
+        self.assertEqual(pr.checkouts.count(), 1)

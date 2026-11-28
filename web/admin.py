@@ -1,12 +1,13 @@
 from datetime import timedelta
 
 from django.contrib import admin, messages
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
-                     SiteSettings, Testimonial, EmailLog)
+                     SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout)
 
 
 class UpcomingFilter(admin.SimpleListFilter):
@@ -62,15 +63,45 @@ def book_dates(modeladmin, request, queryset):
     messages.success(request, f"{made} date(s) booked. They now show as taken on the quote form.")
 
 
+@admin.action(description="Make a deposit pay link (25%% of the estimate)")
+def make_deposit_link(modeladmin, request, queryset):
+    made = None
+    for r in queryset:
+        made = PaymentRequest.objects.create(
+            catering=r, name=r.name, email=r.email, amount=r.est_deposit,
+            description=f"Deposit for your {r.event_type.lower()} on {r.event_date:%B %-d, %Y}"[:200])
+    if made and queryset.count() == 1:
+        messages.info(request, "Check the amount and wording, then click \"Save and email the pay link\".")
+        return redirect("admin:web_paymentrequest_change", made.pk)
+    messages.success(request, "Pay links made. Open each one under Payment requests to check it and email it.")
+
+
+class PaymentRequestInline(admin.TabularInline):
+    model = PaymentRequest
+    extra = 0
+    fields = ["description", "amount", "status", "emailed_at", "paid_at", "open_link"]
+    readonly_fields = fields
+    can_delete = False
+    show_change_link = True
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="")
+    def open_link(self, obj):
+        return format_html('<a href="{}">Open</a>', reverse("admin:web_paymentrequest_change", args=[obj.pk]))
+
+
 @admin.register(CateringRequest)
 class CateringRequestAdmin(admin.ModelAdmin):
+    inlines = [PaymentRequestInline]
     list_display = ["created", "name", "event_type", "event_date", "guests", "style_label", "est_total", "status",
                     "wants_tasting", "date_was_booked"]
     list_editable = ["status"]
     list_filter = ["status", "style", "wants_tasting", "event_type"]
     search_fields = ["name", "email", "phone", "address", "venue", "message"]
     date_hierarchy = "event_date"
-    actions = [book_dates]
+    actions = [book_dates, make_deposit_link]
     readonly_fields = ["created", "est_total", "est_deposit", "minimum_applied", "date_was_booked", "addon_list", "synced_at"]
     fieldsets = [
         ("Status", {"fields": ["status", "office_notes"]}),
@@ -233,3 +264,83 @@ class EmailLogAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+class CheckoutInline(admin.TabularInline):
+    model = SquareCheckout
+    extra = 0
+    fields = ["created", "status", "amount", "fee", "paid_total", "card", "paid_at", "receipt"]
+    readonly_fields = fields
+    can_delete = False
+    verbose_name_plural = "card payment attempts"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="receipt")
+    def receipt(self, obj):
+        return format_html('<a href="{}" target="_blank">Square receipt</a>', obj.receipt_url) if obj.receipt_url else ""
+
+
+@admin.register(PaymentRequest)
+class PaymentRequestAdmin(admin.ModelAdmin):
+    list_display = ["created", "name", "description", "amount", "status", "emailed_at", "paid_at"]
+    list_filter = ["status"]
+    search_fields = ["name", "email", "description"]
+    inlines = [CheckoutInline]
+    change_form_template = "admin/web/paymentrequest/change_form.html"
+    fields = ["status", "name", "email", "description", "amount", "catering", "pay_link", "emailed_at", "paid_at",
+              "paid_total"]
+    readonly_fields = ["pay_link", "emailed_at", "paid_at", "paid_total", "catering"]
+
+    def get_readonly_fields(self, request, obj=None):
+        ro = list(self.readonly_fields)
+        if obj and obj.status == PaymentRequest.PAID:
+            ro += ["status", "amount", "name", "email", "description"]
+        return ro
+
+    @admin.display(description="customer's pay link")
+    def pay_link(self, obj):
+        if not obj.pk:
+            return "Save first."
+        return format_html('<a href="{0}" target="_blank">{0}</a>', reverse("web:pay", args=[obj.token]))
+
+    def response_change(self, request, obj):
+        if "_email" in request.POST:
+            return self._email(request, obj)
+        return super().response_change(request, obj)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        if "_email" in request.POST:
+            return self._email(request, obj)
+        return super().response_add(request, obj, post_url_continue)
+
+    def _email(self, request, obj):
+        from . import emails
+        if obj.status != PaymentRequest.OPEN:
+            messages.error(request, "Only a pay link that's still waiting for payment can be emailed.")
+        else:
+            e = emails.payment_request(obj, emails.base_url(request))
+            if e.status == EmailLog.SENT:
+                messages.success(request, f"Emailed the pay link to {obj.email}.")
+            else:
+                messages.error(request, f"The email to {obj.email} failed: {e.error}")
+        return redirect("admin:web_paymentrequest_change", obj.pk)
+
+
+@admin.register(SquareCheckout)
+class SquareCheckoutAdmin(admin.ModelAdmin):
+    list_display = ["created", "kind", "who", "amount", "fee", "status", "card", "paid_at"]
+    list_filter = ["status", "kind"]
+    search_fields = ["buyer_name", "buyer_email", "payment_request__name", "payment_id"]
+    readonly_fields = [f.name for f in SquareCheckout._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="who")
+    def who(self, obj):
+        return obj.buyer_name or (obj.payment_request.name if obj.payment_request_id else "")

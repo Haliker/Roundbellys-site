@@ -173,3 +173,27 @@ def presets(f, base):
                     "bring a cooler or come straight home, and hand them out to your buyers soon.\n\nYour seller page "
                     "shows who still needs to pay you.\n\nThank you for a great sale!"},
     ]
+
+
+# ---------------------------------------------------------------- payments (Square)
+def payment_request(pr, base):
+    """The pay link to the customer (catering deposit etc.)."""
+    from . import square
+    fee = square.card_fee(pr.amount)
+    e = send("payment_request", pr.email, {
+        "pr": pr, "pay_link": url(base, "web:pay", pr.token), "fee": fee, "card_total": pr.amount + fee,
+        "pct": square.fee_pct().normalize(), "card_ok": square.enabled()}, reply_to=settings.OFFICE_EMAIL)
+    if e and e.status == EmailLog.SENT:
+        from django.utils import timezone
+        type(pr).objects.filter(pk=pr.pk).update(emailed_at=timezone.now())
+    return e
+
+
+def payment_received(co, base):
+    """Thank-you to the customer + a heads-up to the office when an office pay link gets paid."""
+    pr = co.payment_request
+    ctx = {"pr": pr, "co": co, "pay_link": url(base, "web:pay", pr.token)}
+    send("payment_received", pr.email, ctx, reply_to=settings.OFFICE_EMAIL)
+    if pr.catering_id:
+        ctx["office_link"] = base + reverse("admin:web_cateringrequest_change", args=[pr.catering_id])
+    send("office_payment", settings.OFFICE_EMAIL, ctx)

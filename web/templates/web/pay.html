@@ -1,0 +1,52 @@
+{% extends "web/base.html" %}
+{% block title %}{{ pr.description }} | Roundbelly's Pizza{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if returned and pr.status == "open" and tries < 12 %}<meta http-equiv="refresh" content="5;url=?t={{ tries|add:1 }}">{% endif %}{% endblock %}
+{% block content %}
+<section class="pagehead pagehead--red">
+  <div class="wrap">
+    <p class="frhead__kicker">Payment for {{ pr.name }}</p>
+    <h1 class="pagehead__title">{{ pr.description }}</h1>
+  </div>
+</section>
+<section class="wrap section narrow">
+  {% if pr.status == "paid" %}
+    <div class="paybox paybox--done">
+      <h2 class="h2">Paid. Thank you!</h2>
+      <p>We received ${{ pr.paid_total|floatformat:2 }}{% if pr.paid_at %} on {{ pr.paid_at|date:"F j, Y" }}{% endif %}. Square emails you a receipt.</p>
+      {% if co.receipt_url %}<p><a href="{{ co.receipt_url }}">View your Square receipt</a></p>{% endif %}
+      <p>Questions? Call <a href="tel:{{ site.phone }}">{{ site.phone }}</a> or reply to our email.</p>
+    </div>
+  {% elif pr.status == "cancelled" %}
+    <div class="callout"><h2 class="h3">This pay link is no longer active.</h2><p>Please call <a href="tel:{{ site.phone }}">{{ site.phone }}</a> and we'll sort it out.</p></div>
+  {% elif returned %}
+    <div class="paybox">
+      {% if tries < 12 %}
+      <h2 class="h2">One moment...</h2>
+      <p>We're checking with Square that your payment went through. This page updates by itself.</p>
+      {% else %}
+      <h2 class="h2">We haven't heard from Square yet</h2>
+      <p>If you finished paying, this page will show it as paid once Square confirms, and you'll get a receipt by email. If you closed the payment page before paying, nothing was charged. <a href="{% url 'web:pay' pr.token %}">Go back to the payment page</a>.</p>
+      {% endif %}
+    </div>
+  {% else %}
+    {% if error %}<p class="alert" role="alert">Card payment isn't working right now. Please try again in a few minutes, or pay by check below.</p>{% endif %}
+    <div class="paybox">
+      <p class="paybox__amount">${{ pr.amount|floatformat:"2g" }}</p>
+      <p class="muted">Amount due</p>
+      {% if card_ok %}
+      <h2 class="h3">Pay by card</h2>
+      <dl class="ticket__lines">
+        <dt>Amount</dt><dd>${{ pr.amount|floatformat:"2g" }}</dd>
+        <dt>Card processing fee ({{ pct }}%)</dt><dd>${{ fee|floatformat:"2g" }}</dd>
+        <dt><strong>Total by card</strong></dt><dd><strong>${{ card_total|floatformat:"2g" }}</strong></dd>
+      </dl>
+      <form method="post">{% csrf_token %}<button class="btn btn--red btn--big" type="submit">Pay ${{ card_total|floatformat:"2g" }} by card</button></form>
+      <p class="field__help">You'll pay on Square's secure page, then come back here. The fee applies to all cards, debit included.</p>
+      {% endif %}
+      <h2 class="h3">Pay by check{% if card_ok %} (no fee){% endif %}</h2>
+      <p>Make it out to <strong>Roundbelly's Pizza</strong> for ${{ pr.amount|floatformat:"2g" }} and mail it to {{ site.address }}{% if pr.catering %}, or hand it to us at your tasting{% endif %}. Please write "{{ pr.description }}" on the memo line.</p>
+    </div>
+    <p class="fine">Questions? Call <a href="tel:{{ site.phone }}">{{ site.phone }}</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

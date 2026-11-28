@@ -58,7 +58,7 @@ photo NOT used until Adam confirms the parents' OK.
 ## Plan (stages)
 1. DONE (Nov 22 2026): public site - home, catering + instant estimate + request form, events, our pizza,
    fundraising info + application, wholesale, about, contact; office admin.
-2. Catering behind the scenes: quote -> Square deposit (Roundbelly's own Square, 3% credit-card fee) -> calendar,
+2. Catering behind the scenes: deposit pay links DONE (Nov 28, see Square below); still to do: quotes, calendar,
    reminders, Google Calendar sync of public events.
 3. Fundraising - FIRST VERSION BUILT (Nov 28 2026), `web/fundraise.py` + templates `web/fr/`:
    - No passwords: coordinator dashboard = private link /group/<token>/; seller page = private link /me/<token>/;
@@ -88,7 +88,20 @@ photo NOT used until Adam confirms the parents' OK.
      /group/<token>/import/ (skips duplicates + already signed up, flags bad emails), then add + optionally email every
      family. Blank template /group/<token>/seller-list-template.xlsx. Only the last INITIAL is kept. Max 500 rows / 2 MB.
    - Texting: none from the website (Adam, Nov 28: keep texting through the seller's own phone - "Text it" button).
-   Still to do: Square card payments, sale auto-close, ERP sync.
+   - Square card payments (Nov 28 2026), `web/square.py` + `web/payments.py`: Roundbelly's own Square account
+     (env SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, SQUARE_ENVIRONMENT production|sandbox, SQUARE_WEBHOOK_SIGNATURE_KEY,
+     SQUARE_WEBHOOK_URL, SQUARE_CARD_FEE_PCT=3). No token = no card choice anywhere. Square-hosted payment links only
+     (no card data on our site). `SquareCheckout` = one trip to Square. Fundraiser card orders wait on the checkout
+     and become a real Order (payment card, collected) ONLY once paid - unpaid ones never show anywhere. Buyers pay
+     menu price; the group absorbs 3% (settlement credit x0.97) - Adam's choice. Paid = we GET the payment from
+     Square: COMPLETED, same Square order, our location, amount >= what we asked; recorded once (select_for_update).
+     Two triggers: buyer returning (/s/<code>/paid/<token>/, waiting page refreshes) and webhook /square/webhook/
+     (signature checked). Order emails go out after payment. Demo fundraiser keeps its fake card choice.
+   - Office pay links (`PaymentRequest`, /pay/<token>/): catering request action "Make a deposit pay link (25% of
+     the estimate)" -> check amount -> "Save and email the pay link". Customer page: card (+3% fee line on Square)
+     or check by mail (no fee). Paid -> request marked paid, catering office_notes stamped, thank-you to customer +
+     alert to OFFICE_EMAIL. Office: Payment requests, Card payments (read-only).
+   Still to do: sale auto-close, ERP sync, refunds (done in Square's dashboard for now).
 4. Wholesale logins with each customer's own pricing.
 5. ERP sync - the ERP (ch-erp, company RB) always starts the connection; the website never holds ERP credentials.
    Signed requests, scoped keys, ERP treats website data as untrusted drafts. Minors' contact info stays here.

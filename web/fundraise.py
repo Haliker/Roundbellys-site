@@ -4,6 +4,7 @@ Nobody here has a password. Each page is reached by a long private link (coordin
 code (the seller's order page and the group's join page). Public pages only ever show a seller's first name and
 last initial; parent contact details are for the coordinator only.
 """
+import logging
 from decimal import Decimal
 
 import qrcode
@@ -18,8 +19,11 @@ from django.utils.safestring import mark_safe
 
 from . import content, emails
 from . import seller_import as imp
+from . import square
 from .forms import _phone
-from .models import Fundraiser, Order, OrderLine, Seller
+from .models import Fundraiser, Order, OrderLine, Seller, SquareCheckout
+
+log = logging.getLogger(__name__)
 
 
 def qr_svg(url):
@@ -107,11 +111,15 @@ def _save_order(f, seller, form, lines, how):
 def order_page(request, code):
     seller = get_object_or_404(Seller.objects.select_related("fundraiser"), code=code.upper(), active=True)
     f = seller.fundraiser
-    choices = [(Order.LATER, f"Pay {seller.first_name} by cash or check when the pizzas arrive")]
-    if f.is_demo:
+    real_card = square.enabled() and not f.is_demo
+    choices = []
+    if real_card:
+        choices.append((Order.CARD, "Pay by card now"))
+    elif f.is_demo:
         choices.append((Order.CARD, "Pay by card now (demo: no real charge)"))
+    choices.append((Order.LATER, f"Pay {seller.first_name} by cash or check when the pizzas arrive"))
     form = BuyerForm(request.POST or None, choices=choices)
-    grid_error = None
+    grid_error = card_error = None
     if request.method == "POST" and f.taking_orders:
         lines = content.read_grid(request.POST)
         if not lines:
@@ -119,14 +127,45 @@ def order_page(request, code):
         if form.is_valid() and lines:
             if form.cleaned_data.get("website"):
                 return redirect("web:order_thanks", code=seller.code)
+            if real_card and form.cleaned_data["payment"] == Order.CARD:
+                try:
+                    co = square.fundraiser_checkout(seller, form.cleaned_data, lines, lambda c: _abs(
+                        request, "web:card_return", seller.code, c.token))
+                except square.SquareError as e:
+                    log.warning("Square checkout failed for seller %s: %s", seller.pk, e)
+                    card_error = ("Card payment isn't working right now. Please try again in a few minutes, or "
+                                  f"choose to pay {seller.first_name} by cash or check.")
+                else:
+                    request.session["last_checkout"] = co.pk
+                    return redirect(co.url)
+                return render(request, "web/fr/order.html", {
+                    "f": f, "seller": seller, "form": form, "grid": content.order_grid(), "grid_error": None,
+                    "card_error": card_error, "posted": request.POST, "sold": seller.sold()})
             order = _save_order(f, seller, form, lines, Order.ONLINE)
             emails.order_emails(order, emails.base_url(request))
             request.session["last_order"] = order.pk  # only this browser can see the order it just placed
             return redirect("web:order_thanks", code=seller.code)
     return render(request, "web/fr/order.html", {
         "f": f, "seller": seller, "form": form, "grid": content.order_grid(), "grid_error": grid_error,
-        "posted": request.POST, "sold": seller.sold(),
+        "posted": request.POST, "sold": seller.sold(), "card_error": card_error,
     })
+
+
+def card_return(request, code, token):
+    """Square sends a card buyer back here. Check with Square; once paid, the order exists - show the thanks page."""
+    seller = get_object_or_404(Seller.objects.select_related("fundraiser"), code=code.upper())
+    co = get_object_or_404(SquareCheckout, token=token, seller=seller)
+    paid = co.status == SquareCheckout.PAID
+    if not paid:
+        try:
+            paid = square.confirm(co)
+        except square.SquareError as e:
+            log.warning("Square check failed for checkout %s: %s", co.pk, e)
+    if paid and co.order_id:
+        request.session["last_order"] = co.order_id
+        return redirect("web:order_thanks", code=seller.code)
+    return render(request, "web/fr/card_wait.html", {"f": seller.fundraiser, "seller": seller, "co": co,
+                                                     "tries": int(request.GET.get("t", "0") or 0)})
 
 
 def order_thanks(request, code):

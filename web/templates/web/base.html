@@ -10,6 +10,7 @@
 <link rel="icon" href="{% static 'web/img/pepperoni.webp' %}">
 <meta property="og:title" content="{% block og_title %}Roundbelly's Pizza{% endblock %}">
 <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'web/img/pepperoni.webp' %}">
+{% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 <a class="skip" href="#main">Skip to content</a>

@@ -29,6 +29,7 @@
     <h2 class="h3">1. Pick your pizzas</h2>
     {% include "web/fr/_grid.html" %}
     <h2 class="h3">2. Your details</h2>
+    {% if card_error %}<p class="alert" role="alert">{{ card_error }}</p>{% endif %}
     {% if form.errors %}<p class="alert" role="alert">Some details need a look. They're marked below.</p>{% endif %}
     {% include "web/_field.html" with f=form.buyer_name %}
     <div class="row2">{% include "web/_field.html" with f=form.buyer_phone %}{% include "web/_field.html" with f=form.buyer_email %}</div>
@@ -37,6 +38,7 @@
       {{ form.payment.errors }}
     </div>
     <div class="hp" aria-hidden="true">{{ form.website }}</div>
+    {% if not f.is_demo %}<p class="field__help">Paying by card? You'll finish on Square's secure payment page, then come right back here.</p>{% endif %}
     <button class="btn btn--red btn--big" type="submit">Place my order</button>
   </form>
   {% endif %}

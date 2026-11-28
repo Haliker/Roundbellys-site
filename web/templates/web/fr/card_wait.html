@@ -1,0 +1,18 @@
+{% extends "web/base.html" %}
+{% block title %}Confirming your payment | {{ f.group }}{% endblock %}
+{% block head %}{% if tries < 12 %}<meta http-equiv="refresh" content="5;url=?t={{ tries|add:1 }}">{% endif %}{% endblock %}
+{% block content %}
+<section class="pagehead pagehead--red pagehead--tall">
+  <div class="wrap">
+    {% if tries < 12 %}
+    <h1 class="pagehead__title">One moment...</h1>
+    <p class="pagehead__lede">We're checking with Square that your card payment went through. This page will update by itself.</p>
+    {% else %}
+    <h1 class="pagehead__title">We haven't heard from Square yet</h1>
+    <p class="pagehead__lede">If you finished paying, your order will appear with {{ seller.display }} as soon as Square confirms it, and you'll get an email receipt. If you closed the payment page before paying, nothing was charged.</p>
+    <p><a class="btn btn--yellow" href="{% url 'web:order_page' seller.code %}">Back to {{ seller.first_name }}'s order page</a></p>
+    {% endif %}
+    <p class="pagehead__lede">Questions? Call <a href="tel:{{ site.phone }}">{{ site.phone }}</a>.</p>
+  </div>
+</section>
+{% endblock %}

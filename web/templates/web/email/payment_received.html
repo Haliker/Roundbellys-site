@@ -1,0 +1,7 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Hi {{ pr.name }},</p>
+<p><strong>Thank you!</strong> We received your payment of <strong>${{ co.paid_total|floatformat:"2g" }}</strong> for {{ pr.description }}.</p>
+{% if co.receipt_url %}<p><a href="{{ co.receipt_url }}" style="color:#a3281c;">View your Square receipt</a></p>{% endif %}
+<p>We'll be in touch with the next steps. Questions? Just reply, or call {{ site.phone }}.</p>
+{% endblock %}

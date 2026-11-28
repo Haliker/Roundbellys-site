@@ -1,0 +1,6 @@
+{{ pr.name }} ({{ pr.email }}) paid ${{ co.paid_total|floatformat:"2g" }} by {{ co.card|default:"card" }}.
+For: {{ pr.description }}
+Amount ${{ co.amount|floatformat:"2g" }} + card fee ${{ co.fee|floatformat:"2g" }}.
+{% if co.receipt_url %}Square receipt: {{ co.receipt_url }}
+{% endif %}{% if office_link %}Catering request: {{ office_link }}
+{% endif %}

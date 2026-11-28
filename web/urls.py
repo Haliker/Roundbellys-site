@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import fundraise, views
+from . import fundraise, payments, views
 
 app_name = "web"
 urlpatterns = [
@@ -15,9 +15,14 @@ urlpatterns = [
     path("contact/", views.contact, name="contact"),
     path("thanks/<slug:kind>/", views.thanks, name="thanks"),
     path("robots.txt", views.robots),
+    # Payments
+    path("pay/<str:token>/", payments.pay_page, name="pay"),
+    path("pay/<str:token>/done/<str:co_token>/", payments.pay_done, name="pay_done"),
+    path("square/webhook/", payments.webhook, name="square_webhook"),
     # Fundraisers
     path("s/<str:code>/", fundraise.order_page, name="order_page"),
     path("s/<str:code>/thanks/", fundraise.order_thanks, name="order_thanks"),
+    path("s/<str:code>/paid/<str:token>/", fundraise.card_return, name="card_return"),
     path("join/<str:code>/", fundraise.join, name="join"),
     path("me/<str:token>/", fundraise.seller_home, name="seller_home"),
     path("me/<str:token>/order/", fundraise.seller_log, name="seller_log"),
