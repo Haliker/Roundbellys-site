@@ -92,5 +92,7 @@ photo NOT used until Adam confirms the parents' OK.
 4. Wholesale logins with each customer's own pricing.
 5. ERP sync - the ERP (ch-erp, company RB) always starts the connection; the website never holds ERP credentials.
    Signed requests, scoped keys, ERP treats website data as untrusted drafts. Minors' contact info stays here.
-Domain: registrar Squarespace, DNS currently on Wix (ns12/ns13.wixdns.net). Keep the 5 Google MX records exactly;
-add SPF/DKIM/DMARC at cutover (Adam's choice). See the claude.ai project docs for the full plans.
+Domain: LIVE on Render since Nov 28 2026. Registrar + DNS = Squarespace (nameservers switched from Wix): A @ 216.24.57.1,
+www CNAME roundbellys-site.onrender.com, 5 Google MX, Google verification CNAME vqo7v42mzuv4.www, SPF / DKIM
+(google._domainkey) / DMARC p=none. Wix DNS was also pointed at Render during the switch so the certificate could issue.
+Render treats the root domain as primary (www redirects to it). Cancel Wix after 1-2 clean weeks.
