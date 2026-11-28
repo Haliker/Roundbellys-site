@@ -150,12 +150,30 @@ def front(c, W, H, s):
     px, pw = 572, W - 572 - 22
     c.setFillColor(P.BROWN); c.roundRect(px, 22, pw, H - 44, 14, fill=1, stroke=0)
     cx = px + pw / 2
-    c.setFillColor(P.GOLD); c.setFont("Black", 11); c.drawCentredString(cx, H - 54, "YOU'RE SUPPORTING")
+    kick = H - 54
+    tight = bool(s.get("logo"))
+    if tight:  # team logo on a white tile at the top of the panel; the rest of the panel tightens up to make room
+        img, (iw, ih) = s["logo"], s["logo"].getSize()
+        box_w, box_h = pw - 40, 50
+        scale = min(box_w / iw, box_h / ih)
+        dw, dh = iw * scale, ih * scale
+        c.setFillColor(white); c.roundRect(cx - dw / 2 - 8, H - 40 - dh - 6, dw + 16, dh + 12, 6, fill=1, stroke=0)
+        c.drawImage(img, cx - dw / 2, H - 40 - dh, dw, dh, mask="auto")
+        kick = H - 40 - dh - 6 - 16
+    c.setFillColor(P.GOLD); c.setFont("Black", 11); c.drawCentredString(cx, kick, "YOU'RE SUPPORTING")
     c.setFillColor(white)
     sz = 24
     while c.stringWidth(s["seller"], "Black", sz) > pw - 24: sz -= 1
-    c.setFont("Black", sz); c.drawCentredString(cx, H - 82, s["seller"])
-    y = center_lines(c, wrap(c, s["group"], "BodyB", 14, pw - 24), "BodyB", 14, cx, H - 102, 16)
+    c.setFont("Black", sz); c.drawCentredString(cx, kick - 28, s["seller"])
+    gsize = 12.5 if tight else 14
+    glines = wrap(c, s["group"], "BodyB", gsize, pw - 24)
+    if tight and len(glines) > 2:
+        glines = glines[:2]
+        while glines[1] and c.stringWidth(glines[1] + "...", "BodyB", gsize) > pw - 24:
+            glines[1] = glines[1][:-1]
+        glines[1] = glines[1].rstrip() + "..."
+    y = center_lines(c, glines, "BodyB", gsize, cx, kick - 48, gsize + 2)
+    long_name = tight and len(glines) > 1
 
     # 40% callout
     c.setFillColor(P.GOLD); c.roundRect(px + 14, y - 40, pw - 28, 36, 8, fill=1, stroke=0)
@@ -165,7 +183,7 @@ def front(c, W, H, s):
     c.setFont("BodyB", 9.5); c.drawCentredString(cx, y - 33, f"goes straight back to {s['group_short']}")
 
     # QR
-    qs = 112; qy = y - 60 - qs
+    qs = (78 if long_name else 92) if tight else 112; qy = y - (52 if tight else 60) - qs
     c.setFillColor(white); c.roundRect(cx - qs / 2 - 7, qy - 7, qs + 14, qs + 14, 8, fill=1, stroke=0)
     c.drawImage(qr(s["url"]), cx - qs / 2, qy, qs, qs)
     c.setFillColor(white); c.setFont("Black", 12.5); c.drawCentredString(cx, qy - 24, "SCAN. ORDER. DONE.")
@@ -184,17 +202,20 @@ def front(c, W, H, s):
         c.drawCentredString(cx, by + bh - 59 - i * 10, ln)
 
     steps = ["Pick your pizzas", s["pay_step"], "Pick up frozen, bake when you want"]
-    sy = by - 26
+    sy = by - (22 if tight else 26)
+    step = 21 if tight else 24
     c.setFillColor(P.GOLD); c.setFont("Black", 10); c.drawCentredString(cx, sy, "EASY AS 1, 2, 3"); sy -= 20
     for n, st in enumerate(steps, 1):
         c.setFillColor(P.GOLD); c.circle(px + 28, sy + 3.5, 8, fill=1, stroke=0)
         c.setFillColor(P.BROWN); c.setFont("Black", 9); c.drawCentredString(px + 28, sy, str(n))
         c.setFillColor(white); c.setFont("Body", 9.3)
-        for k, ln in enumerate(wrap(c, st, "Body", 9.3, pw - 60)): c.drawString(px + 44, sy - k * 10.5, ln)
-        sy -= 26
-    c.setFillColor(P.TAN); c.setFont("Body", 9)
-    c.drawCentredString(cx, 44, f"Paying cash or check? Order on the back")
-    c.drawCentredString(cx, 33, f"and pay {s['seller_first']} directly.")
+        lines = wrap(c, st, "Body", 9.3, pw - 60)
+        for k, ln in enumerate(lines): c.drawString(px + 44, sy - k * 10.5, ln)
+        sy -= step + 10.5 * (len(lines) - 1)
+    if sy + step - 12 > 56:  # room left for the note (a long team name with a logo can use it up)
+        c.setFillColor(P.TAN); c.setFont("Body", 9)
+        c.drawCentredString(cx, 44, f"Paying cash or check? Order on the back")
+        c.drawCentredString(cx, 33, f"and pay {s['seller_first']} directly.")
 
 
 def back(c, W, H, s):
@@ -275,13 +296,30 @@ def palette(color1, color2):
     return SimpleNamespace(**{k: HexColor(hexc(v)) for k, v in p.items()})
 
 
+_LOGOS = {}
+
+
+def _logo(f):
+    """The team logo as a ReportLab image (read once per PDF), or None."""
+    if not f.logo_id:
+        return None
+    if f.logo_id not in _LOGOS:
+        from reportlab.lib.utils import ImageReader
+        from .models import Picture
+        data = Picture.objects.filter(pk=f.logo_id).values_list("data", flat=True).first()
+        _LOGOS.clear()
+        _LOGOS[f.logo_id] = ImageReader(io.BytesIO(bytes(data))) if data else None
+    return _LOGOS[f.logo_id]
+
+
 def draw_flyer(c, seller, url):
     """Add one seller's two-page flyer to an open canvas."""
     from .models import SiteSettings
     f = seller.fundraiser
     W, H = landscape(letter)
     name = SiteSettings.get().program_name.strip() or "Raise the Dough"
-    card = f.is_demo  # card payment online only where it's switched on (demo now; real once Square is connected)
+    from . import square
+    card = f.is_demo or square.enabled()  # card payment online once Square is connected (always on the demo)
     s = dict(P=palette(f.color1, f.color2), seller=seller.display, seller_first=seller.first_name, group=f.group,
              group_short="the team" if len(f.group) > 22 else f.group, url=url,
              headline=(name.upper() + "!")[:24],
@@ -290,7 +328,8 @@ def draw_flyer(c, seller, url):
              sale_end=f.sale_end.strftime("%B %-d"),
              qr_line=(f"Pay by card online. Your order counts toward {seller.first_name}'s total automatically." if card
                       else f"Order online in a minute, then pay {seller.first_name} when your pizzas arrive."),
-             pay_step="Pay online, or cash/check to your seller" if card else "Pay your seller by cash or check")
+             pay_step="Pay online, or cash/check to your seller" if card else "Pay your seller by cash or check",
+             logo=_logo(f))
     front(c, W, H, s)
     c.showPage()
     back(c, W, H, s)

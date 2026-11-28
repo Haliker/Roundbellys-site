@@ -5,7 +5,7 @@
 <section class="frhead" style="--team1: {{ f.color1 }}; --team2: {{ f.color2 }}; --teamink: {{ f.ink_on_color1 }};">
   <div class="wrap frhead__row">
     <div>
-      <p class="frhead__kicker">Seller page</p>
+      {% include "web/fr/_logo.html" %}<p class="frhead__kicker">Seller page</p>
       <h1 class="frhead__title">{{ seller.display }}</h1>
       <p class="frhead__group">{{ f.group }}. Orders close {{ f.sale_end|date:"F j" }}.</p>
     </div>

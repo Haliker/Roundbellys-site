@@ -449,3 +449,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: 3
 .paybox__amount { font-family: var(--display); font-size: clamp(2.4rem, 9vw, 3.4rem); line-height: 1; margin: 0; }
 .paybox .h3 { margin-top: 1.5rem; }
 .paybox form { margin: 1rem 0 .5rem; }
+
+/* Team logos + event photos */
+.frhead__logo { display: block; max-height: 88px; max-width: 200px; width: auto; height: auto; background: #fff; padding: .4rem; border-radius: var(--r); margin-bottom: .75rem; box-shadow: 4px 4px 0 var(--team2, var(--yellow)); }
+.event__photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r); margin-top: .75rem; background: var(--roof); }
+.logobox { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.logobox img { max-height: 80px; max-width: 160px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: .3rem; }
+.logobox input[type=file] { max-width: 100%; }
+.teamlogo { margin: 1.5rem 0 0; }
+.event__date { align-self: start; }

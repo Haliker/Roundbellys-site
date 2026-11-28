@@ -5,7 +5,7 @@
 <section class="frhead" style="--team1: {{ f.color1 }}; --team2: {{ f.color2 }}; --teamink: {{ f.ink_on_color1 }};">
   <div class="wrap frhead__row">
     <div>
-      <p class="frhead__kicker">Coordinator dashboard</p>
+      {% include "web/fr/_logo.html" %}<p class="frhead__kicker">Coordinator dashboard</p>
       <h1 class="frhead__title">{{ f.group }}</h1>
       <p class="frhead__group">{{ f.get_status_display }}. Sale {{ f.sale_start|date:"M j" }} to {{ f.sale_end|date:"M j" }}{% if f.pickup_date %}, pickup {{ f.pickup_date|date:"M j" }}{% endif %}.</p>
     </div>
@@ -43,6 +43,19 @@
       <p>Every seller's flyer in one PDF, and the packing sheet showing each seller's orders.</p>
       <div class="btnrow"><a class="btn btn--red" href="{% url 'web:all_flyers' f.token %}">All flyers (PDF)</a>
       <a class="btn" href="{% url 'web:packing' f.token %}">Packing sheet</a></div>
+    </div>
+  </div>
+
+  <div class="card teamlogo" id="logo">
+    <h2 class="h3">Your team logo</h2>
+    <div class="logobox">
+      {% if f.logo_id %}<img src="{% url 'web:picture' f.logo_id %}" alt="{{ f.group }} logo">{% endif %}
+      <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="logo">
+        <p class="muted">{% if f.logo_id %}It shows on your order pages, sign-up page and flyers. Upload a new one to replace it.{% else %}Add your logo and it shows on every seller's order page, the sign-up page and the flyers.{% endif %} A PNG with a see-through background looks best.</p>
+        <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required>
+        <div class="btnrow"><button class="btn btn--red" type="submit">Upload logo</button></div>
+      </form>
+      {% if f.logo_id %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="logo_off"><button class="linkbtn linkbtn--muted" type="submit">Remove logo</button></form>{% endif %}
     </div>
   </div>
 

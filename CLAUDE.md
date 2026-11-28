@@ -15,7 +15,12 @@ wholesale + fundraising; Adam's goal is to grow so catering and wholesale/fundra
 ## Stack (same as the ERP on purpose)
 Django 5.2, Postgres on Render (sqlite locally), whitenoise, gunicorn. Server-rendered templates + one small vanilla
 JS file (`web/static/web/js/estimate.js`). No frontend framework. Uploaded files would have to live in the DB
-(Render's disk is wiped on deploy) - none yet; site photos are static files in the repo.
+(Render's disk is wiped on deploy): `Picture` model (web/pictures.py: Pillow re-saves every upload, turns phone
+photos upright, drops camera data, shrinks - photos JPEG 1600 px, logos PNG 800 px keeping transparency; served
+at /img/<pk>/ cached forever, a new upload = a new Picture). Used by Booking.photo (office Bookings & events form:
+upload / remove, shows on the event card) and Fundraiser.logo (coordinator dashboard "Your team logo" or office
+Fundraisers form; shows on order / join / seller / dashboard / import headers on a white tile, and at the top of
+the flyer's right panel - the panel tightens up, long team names cut to 2 lines). Site photos are static files.
 
 Run locally: `NO_WHITENOISE=1 python3 manage.py runserver` / tests: `NO_WHITENOISE=1 TESTING=1 python3 manage.py test web`.
 `build.sh` (Render) = install, collectstatic, migrate, `setup_site` (settings row + first office login from
@@ -66,8 +71,8 @@ photo NOT used until Adam confirms the parents' OK.
    - Models Fundraiser (status setup/open/closed/delivered, dates, pickup, party_goal, team colors, is_demo),
      Seller (first name + last initial public; parent contact coordinator-only), Order (online/logged; payment
      cash/check/card/later; collected), OrderLine (prices from content.py, never from the form).
-   - Card payment online only on the demo until Square (stage 2) is connected; real sales: buyers order online and
-     pay the seller ("later") or the seller logs cash/check orders.
+   - Card payment online once Square is set up (see Square below); also cash/check to the seller ("later") or the
+     seller logs cash/check orders.
    - Settlement on the dashboard: Roundbelly's 60% of gross, card orders credited x 0.97, balance at delivery.
    - Packing sheet /group/<token>/packing/ (kitchen totals + one box list per seller). Flyers: `web/flyer.py` (ported
      prototype, team colors via team_palette, small print images in web/flyer_img, fonts in web/flyer_fonts),

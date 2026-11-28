@@ -641,3 +641,72 @@ class SquareTest(TestCase):
         # a paid link can't be paid again
         self.client.post(reverse("web:pay", args=[pr.token]))
         self.assertEqual(pr.checkouts.count(), 1)
+
+
+def _png(w=1200, h=800, mode="RGBA"):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new(mode, (w, h), (200, 30, 30, 255) if mode == "RGBA" else (200, 30, 30)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+class PictureTest(TestCase):
+    def setUp(self):
+        from .models import Fundraiser, Seller
+        today = timezone.localdate()
+        self.f = Fundraiser.objects.create(group="Test Tigers", coordinator="Coach", coordinator_email="c@example.com",
+                                           sale_start=today, sale_end=today + timedelta(days=10), status="open")
+        self.s = Seller.objects.create(fundraiser=self.f, first_name="Jake")
+        self.dash = reverse("web:coordinator", args=[self.f.token])
+
+    def test_coordinator_adds_logo_it_shows_everywhere_then_removes_it(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import Picture
+        self.client.post(self.dash, {"action": "logo", "logo": SimpleUploadedFile("logo.png", _png(3000, 1500))})
+        self.f.refresh_from_db()
+        pic = Picture.objects.get()
+        self.assertEqual((self.f.logo_id, pic.width, pic.height, pic.content_type), (pic.pk, 800, 400, "image/png"))
+        src = reverse("web:picture", args=[pic.pk])
+        for url in [reverse("web:order_page", args=[self.s.code]), reverse("web:join", args=[self.f.join_code]),
+                    reverse("web:seller_home", args=[self.s.token]), self.dash]:
+            self.assertContains(self.client.get(url), src)
+        r = self.client.get(src)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertIn("immutable", r["Cache-Control"])
+        pdf = self.client.get(reverse("web:seller_flyer", args=[self.s.token]))
+        self.assertEqual(pdf.status_code, 200)
+        # a new logo replaces the old one (old picture deleted)
+        self.client.post(self.dash, {"action": "logo", "logo": SimpleUploadedFile("l2.png", _png(300, 300))})
+        self.assertEqual(Picture.objects.count(), 1)
+        self.client.post(self.dash, {"action": "logo_off"})
+        self.f.refresh_from_db()
+        self.assertEqual((self.f.logo_id, Picture.objects.count()), (None, 0))
+        self.assertEqual(self.client.get(src).status_code, 404)
+
+    def test_not_a_picture_is_refused_politely(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        r = self.client.post(self.dash, {"action": "logo", "logo": SimpleUploadedFile("x.png", b"<svg>hi</svg>")},
+                             follow=True)
+        self.assertContains(r, "couldn&#x27;t open that picture")
+        self.f.refresh_from_db()
+        self.assertIsNone(self.f.logo_id)
+
+    def test_office_adds_event_photo(self):
+        from django.contrib.auth.models import User
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import Booking, Picture
+        self.client.force_login(User.objects.create_superuser("office", "o@example.com", "pw"))
+        day = timezone.localdate() + timedelta(days=5)
+        data = {"kind": "public", "title": "Fall Fest", "date": day.isoformat(), "start_time": "11:00",
+                "end_time": "15:00", "venue": "", "address": "1 Main St, Mishawaka", "description": "Come hungry",
+                "link": "", "notes": "", "from_request": ""}
+        r = self.client.post(reverse("admin:web_booking_add"), {**data, "upload": SimpleUploadedFile("p.jpg", _png(4000, 3000, "RGB"))})
+        self.assertEqual(r.status_code, 302)
+        b = Booking.objects.get()
+        pic = Picture.objects.get()
+        self.assertEqual((b.photo_id, pic.content_type, pic.width), (pic.pk, "image/jpeg", 1600))
+        self.assertContains(self.client.get(reverse("web:events")), reverse("web:picture", args=[pic.pk]))
+        r = self.client.post(reverse("admin:web_booking_change", args=[b.pk]), {**data, "remove_picture": "on"})
+        b.refresh_from_db()
+        self.assertEqual((b.photo_id, Picture.objects.count()), (None, 0))

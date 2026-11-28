@@ -1,13 +1,15 @@
 from datetime import timedelta
 
+from django import forms
 from django.contrib import admin, messages
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
+from . import pictures
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
-                     SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout)
+                     SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout, Picture)
 
 
 class UpcomingFilter(admin.SimpleListFilter):
@@ -26,18 +28,72 @@ class UpcomingFilter(admin.SimpleListFilter):
         return qs
 
 
+class PictureForm(forms.ModelForm):
+    """Adds a picture upload + remove box to an office form. Subclasses set PICTURE_FIELD / PICTURE_KIND."""
+    PICTURE_FIELD, PICTURE_KIND, LABEL = "photo", "photo", "Photo"
+    upload = forms.ImageField(required=False, label="Upload a picture",
+                              help_text="JPG or PNG. Big phone photos are fine - we shrink them.")
+    remove_picture = forms.BooleanField(required=False, label="Remove the current picture")
+
+    def clean_upload(self):
+        up = self.cleaned_data.get("upload")
+        if up:
+            try:
+                self._picture = pictures.process(up, self.PICTURE_KIND)
+            except pictures.PictureError as e:
+                raise forms.ValidationError(str(e))
+        return up
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        old = getattr(obj, f"{self.PICTURE_FIELD}_id")
+        if getattr(self, "_picture", None):
+            setattr(obj, self.PICTURE_FIELD, Picture.objects.create(**self._picture))
+        elif self.cleaned_data.get("remove_picture"):
+            setattr(obj, self.PICTURE_FIELD, None)
+        if commit:
+            obj.save()
+            self.save_m2m()
+        new = getattr(obj, f"{self.PICTURE_FIELD}_id")
+        if old and old != new:
+            Picture.objects.filter(pk=old).delete()
+        return obj
+
+
+class BookingForm(PictureForm):
+    PICTURE_FIELD, PICTURE_KIND = "photo", "photo"
+
+    class Meta:
+        model = Booking
+        fields = "__all__"
+
+
+def _preview(pic, height=140):
+    if not pic:
+        return "No picture yet."
+    return format_html('<img src="{}" alt="" style="max-height:{}px;max-width:100%;border:1px solid #ccc;'
+                       'background:#eee">', pic.url, height)
+
+
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
+    form = BookingForm
     list_display = ["date", "start_time", "end_time", "title", "kind", "address", "cancelled"]
     list_filter = [UpcomingFilter, "kind", "cancelled"]
     search_fields = ["title", "venue", "address", "notes"]
     date_hierarchy = "date"
     fieldsets = [
         (None, {"fields": ["kind", "title", "date", ("start_time", "end_time"), "venue", "address"]}),
-        ("Shown on the website (public events only)", {"fields": ["description", "link"]}),
+        ("Shown on the website (public events only)", {"fields": ["description", "link", "current_photo", "upload",
+                                                                   "remove_picture"]}),
         ("Office only", {"fields": ["cancelled", "from_request", "notes"]}),
     ]
     raw_id_fields = ["from_request"]
+    readonly_fields = ["current_photo"]
+
+    @admin.display(description="photo on the website")
+    def current_photo(self, obj):
+        return _preview(obj.photo if obj and obj.pk else None)
 
     def get_changeform_initial_data(self, request):
         data = super().get_changeform_initial_data(request)
@@ -195,17 +251,31 @@ def email_coordinator(modeladmin, request, queryset):
             messages.error(request, f"The email to {f.coordinator_email} failed: {e.error}")
 
 
+class FundraiserForm(PictureForm):
+    PICTURE_FIELD, PICTURE_KIND = "logo", "logo"
+
+    class Meta:
+        model = Fundraiser
+        fields = "__all__"
+
+
 @admin.register(Fundraiser)
 class FundraiserAdmin(admin.ModelAdmin):
+    form = FundraiserForm
     actions = [email_coordinator]
     list_display = ["group", "organization", "status", "sale_start", "sale_end", "is_demo", "dashboard"]
     list_filter = ["status", "is_demo"]
     search_fields = ["group", "organization", "coordinator", "coordinator_email"]
     inlines = [SellerInline]
-    readonly_fields = ["links", "money", "join_code", "created"]
+    readonly_fields = ["links", "money", "join_code", "created", "current_logo"]
+
+    @admin.display(description="logo")
+    def current_logo(self, obj):
+        return _preview(obj.logo if obj and obj.pk else None, 90)
     fieldsets = [
         ("Links to send", {"fields": ["links"]}),
         ("Group", {"fields": ["status", "group", "organization", "is_demo", ("color1", "color2")]}),
+        ("Team logo (shows on their pages and flyers)", {"fields": ["current_logo", "upload", "remove_picture"]}),
         ("Coordinator", {"fields": ["coordinator", "coordinator_email", "coordinator_phone"]}),
         ("Dates and delivery", {"fields": [("sale_start", "sale_end"), ("pickup_date", "pickup_time"), "pickup_place",
                                            "delivery_address", "party_goal"]}),

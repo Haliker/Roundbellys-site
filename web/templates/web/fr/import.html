@@ -3,7 +3,7 @@
 {% block content %}
 {% include "web/fr/_demo.html" %}
 <section class="frhead" style="--team1: {{ f.color1 }}; --team2: {{ f.color2 }}; --teamink: {{ f.ink_on_color1 }};">
-  <div class="wrap"><p class="frhead__kicker">Upload sellers</p><h1 class="frhead__title">Check your list</h1>
+  <div class="wrap">{% include "web/fr/_logo.html" %}<p class="frhead__kicker">Upload sellers</p><h1 class="frhead__title">Check your list</h1>
   <p class="frhead__group">{{ good }} seller{{ good|pluralize }} ready to add{% if skipped %}, {{ skipped }} skipped{% endif %}.</p></div>
 </section>
 <section class="wrap section">

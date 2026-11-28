@@ -3,7 +3,7 @@
 {% block content %}
 {% include "web/fr/_demo.html" %}
 <section class="frhead" style="--team1: {{ f.color1 }}; --team2: {{ f.color2 }}; --teamink: {{ f.ink_on_color1 }};">
-  <div class="wrap"><p class="frhead__kicker">Join the fundraiser</p><h1 class="frhead__title">{{ f.group }}</h1>
+  <div class="wrap">{% include "web/fr/_logo.html" %}<p class="frhead__kicker">Join the fundraiser</p><h1 class="frhead__title">{{ f.group }}</h1>
   <p class="frhead__group">Sale runs {{ f.sale_start|date:"F j" }} to {{ f.sale_end|date:"F j" }}.</p></div>
 </section>
 <section class="wrap section narrow">

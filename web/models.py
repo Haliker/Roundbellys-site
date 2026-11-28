@@ -27,6 +27,25 @@ class SiteSettings(models.Model):
         return obj or cls.objects.create()
 
 
+class Picture(models.Model):
+    """An uploaded picture (event photo, team logo), stored in the database because Render's disk is wiped on
+    every deploy. Kept in its own table so lists of events / fundraisers never load the picture bytes.
+    A new upload makes a new Picture, so its address (/img/<pk>/) never shows an old copy."""
+    data = models.BinaryField()
+    content_type = models.CharField(max_length=40)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Picture {self.pk} ({self.width}x{self.height})"
+
+    @property
+    def url(self):
+        from django.urls import reverse
+        return reverse("web:picture", args=[self.pk])
+
+
 class Booking(models.Model):
     """Everything on the Bus's calendar. Public events show on the Events page; private catering only blocks the date."""
     PUBLIC, PRIVATE = "public", "private"
@@ -40,6 +59,8 @@ class Booking(models.Model):
     address = models.CharField(max_length=200, help_text="Street, city - used for directions.")
     description = models.TextField(blank=True, help_text="Public events only: a line or two shown on the website.")
     link = models.URLField(blank=True, help_text="Optional: the event's own page.")
+    photo = models.OneToOneField(Picture, null=True, blank=True, editable=False, on_delete=models.SET_NULL,
+                                 related_name="+")
     cancelled = models.BooleanField(default=False)
     from_request = models.ForeignKey("CateringRequest", null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="bookings")
@@ -226,6 +247,8 @@ class Fundraiser(models.Model):
                                              help_text="Leave blank if this sale doesn't have a party goal.")
     color1 = models.CharField("team color 1", max_length=7, default="#14284b")
     color2 = models.CharField("team color 2", max_length=7, default="#f2a900")
+    logo = models.OneToOneField(Picture, null=True, blank=True, editable=False, on_delete=models.SET_NULL,
+                                related_name="+")
     join_code = models.CharField(max_length=8, unique=True, default=new_code)
     token = models.CharField("coordinator link key", max_length=40, unique=True, default=new_token)
     is_demo = models.BooleanField(default=False, help_text="Demo fundraisers show a DEMO banner and take no real money.")

@@ -5,5 +5,6 @@
     <p class="event__meta">{{ e.start_time|time:"g:i A" }} to {{ e.end_time|time:"g:i A" }}{% if e.venue %}, {{ e.venue }}{% endif %}</p>
     <p class="event__where"><a href="https://www.google.com/maps/search/?api=1&amp;query={{ e.address|urlencode }}" rel="noopener">{{ e.address }}</a></p>
     {% if e.description %}<p class="event__desc">{{ e.description }}</p>{% endif %}
+    {% if e.photo_id %}<img class="event__photo" src="{% url 'web:picture' e.photo_id %}" alt="{{ e.title }}" loading="lazy">{% endif %}
   </div>
 </li>

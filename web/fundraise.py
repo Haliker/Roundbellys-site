@@ -19,7 +19,7 @@ from django.utils.safestring import mark_safe
 
 from . import content, emails
 from . import seller_import as imp
-from . import square
+from . import pictures, square
 from .forms import _phone
 from .models import Fundraiser, Order, OrderLine, Seller, SquareCheckout
 
@@ -275,6 +275,21 @@ def coordinator(request, token):
                 else:
                     request.session[f"import_{f.pk}"] = rows
                     return redirect("web:seller_import", token=token)
+        elif action == "logo":
+            up = request.FILES.get("logo")
+            if not up:
+                messages.error(request, "Pick a picture first.")
+            else:
+                try:
+                    pictures.replace(f, "logo", up, "logo")
+                    messages.success(request, "Logo added. It's on your order pages and flyers now.")
+                except pictures.PictureError as e:
+                    messages.error(request, str(e))
+            return redirect(reverse("web:coordinator", args=[token]) + "#logo")
+        elif action == "logo_off":
+            pictures.remove(f, "logo")
+            messages.success(request, "Logo removed.")
+            return redirect(reverse("web:coordinator", args=[token]) + "#logo")
         elif action == "email_seller":
             s = get_object_or_404(Seller, pk=request.POST.get("seller"), fundraiser=f)
             e = emails.seller_welcome(s, emails.base_url(request))
