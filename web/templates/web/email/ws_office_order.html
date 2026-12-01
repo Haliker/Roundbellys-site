@@ -1,0 +1,7 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;"><strong>{{ c.business }}</strong> placed order <strong>{{ o.number }}</strong>{% if c.contact %} ({{ c.contact }}{% if c.phone %}, {{ c.phone }}{% endif %}){% endif %}:</p>
+{% include "web/email/_lines.html" with order=o %}
+<p>{{ o.get_payment_display }}.{% if o.delivery_date %} Delivery asked for: <strong>{{ o.delivery_date|date:"l, F j" }}</strong>.{% endif %}{% if o.note %}<br>Note: {{ o.note }}{% endif %}{% if c.address %}<br>Deliver to: {{ c.address }}{% endif %}</p>
+{% include "web/email/_button.html" with href=office_link label="Open it in the office" %}
+{% endblock %}

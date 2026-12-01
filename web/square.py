@@ -28,7 +28,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Order, OrderLine, PaymentRequest, SquareCheckout
+from .models import Order, OrderLine, PaymentRequest, SquareCheckout, WholesaleOrder, WholesaleOrderLine
 
 log = logging.getLogger(__name__)
 CENT = Decimal("0.01")
@@ -136,6 +136,31 @@ def fundraiser_checkout(seller, buyer, lines, return_url_for):
     return _make_link(co, items, f"FR-{f.pk}-{seller.code}", return_url_for(co), co.buyer_email, co.buyer_phone)
 
 
+def wholesale_checkout(customer, lines, delivery_date, note, return_url_for):
+    """A store paying for its order by card (no card fee). The order is made only once Square says it's paid."""
+    from .content import FLAVORS, SIZES
+    names, sizes = {f["slug"]: f["name"] for f in FLAVORS}, dict(SIZES)
+    total = sum((Decimal(p) * q for _, _, q, p in lines), Decimal("0"))
+    co = SquareCheckout.objects.create(
+        kind=SquareCheckout.WHOLESALE, wholesale_customer=customer, amount=total, buyer_name=customer.business,
+        buyer_phone=customer.phone, buyer_email=customer.email, note=note[:200], delivery_date=delivery_date,
+        lines=[[s, z, q, str(p)] for s, z, q, p in lines])
+    items = [_line(f'{names.get(s, s)} {sizes.get(z, z)} pizza (wholesale)', q, p) for s, z, q, p in lines]
+    return _make_link(co, items, f"WS-{customer.pk}", return_url_for(co), customer.email, customer.phone)
+
+
+def make_wholesale_order(customer, lines, payment, delivery_date, note, paid=False):
+    """The one place a wholesale order is written (pay-on-delivery now, card once paid)."""
+    order = WholesaleOrder.objects.create(customer=customer, payment=payment, paid=paid,
+                                          delivery_date=delivery_date, note=(note or "")[:300])
+    for s, z, q, p in lines:
+        WholesaleOrderLine.objects.create(order=order, flavor=s, size=z, qty=int(q), unit_price=Decimal(p))
+    order.pizzas = sum(int(q) for _, _, q, _ in lines)
+    order.total = sum((Decimal(p) * int(q) for _, _, q, p in lines), Decimal("0"))
+    order.save(update_fields=["pizzas", "total"])
+    return order
+
+
 def request_checkout(pr, return_url_for):
     fee = card_fee(pr.amount)
     co = SquareCheckout.objects.create(kind=SquareCheckout.REQUEST, payment_request=pr, amount=pr.amount, fee=fee)
@@ -205,6 +230,10 @@ def _record(co, pid, paid, label, receipt):
             order.total = sum((Decimal(p) * int(q) for _, _, q, p in locked.lines), Decimal("0"))
             order.save(update_fields=["pizzas", "total"])
             locked.order = order
+        elif locked.kind == SquareCheckout.WHOLESALE:
+            locked.wholesale_order = make_wholesale_order(
+                locked.wholesale_customer, locked.lines, WholesaleOrder.CARD, locked.delivery_date, locked.note,
+                paid=True)
         else:
             pr = PaymentRequest.objects.select_for_update().get(pk=locked.payment_request_id)
             pr.status, pr.paid_at, pr.paid_total = PaymentRequest.PAID, timezone.now(), paid
@@ -228,6 +257,8 @@ def _after_paid(pk):
     try:
         if co.kind == SquareCheckout.FUNDRAISER and co.order_id:
             emails.order_emails(co.order, base)
+        elif co.kind == SquareCheckout.WHOLESALE and co.wholesale_order_id:
+            emails.wholesale_order(co.wholesale_order, base)
         elif co.payment_request_id:
             emails.payment_received(co, base)
     except Exception:  # noqa: BLE001 - the payment is recorded either way

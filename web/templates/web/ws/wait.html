@@ -1,0 +1,14 @@
+{% extends "web/base.html" %}
+{% block title %}Confirming your payment | Roundbelly's wholesale{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if tries < 12 %}<meta http-equiv="refresh" content="5;url=?t={{ tries|add:1 }}">{% endif %}{% endblock %}
+{% block content %}
+{% include "web/ws/_head.html" with title="One moment..." %}
+<section class="wrap section narrow">
+  {% if tries < 12 %}
+  <p class="lede">We're checking with Square that your card payment went through. This page updates by itself.</p>
+  {% else %}
+  <p class="lede">We haven't heard from Square yet. If you finished paying, your order will show under Past orders as soon as Square confirms it, and you'll get an email. If you closed the payment page before paying, nothing was charged.</p>
+  <p><a class="btn btn--red" href="{% url 'web:ws_order' %}">Back to ordering</a></p>
+  {% endif %}
+</section>
+{% endblock %}

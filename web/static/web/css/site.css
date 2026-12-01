@@ -458,3 +458,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: 3
 .logobox input[type=file] { max-width: 100%; }
 .teamlogo { margin: 1.5rem 0 0; }
 .event__date { align-self: start; }
+
+/* Wholesale ordering */
+.wsnav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin-top: 1rem; font-weight: 700; }
+.wsnav a, .wsnav .linkbtn { color: #fff; }
+.wsnav__who { background: var(--yellow); color: var(--ink); padding: .2rem .6rem; border-radius: var(--r); }

@@ -386,7 +386,9 @@ class EmailLog(models.Model):
     KINDS = [("seller_welcome", "Seller page link to parent"), ("order_receipt", "Order receipt to buyer"),
              ("seller_new_order", "New order note to parent"), ("coordinator_welcome", "Dashboard link to coordinator"),
              ("group_message", "Coordinator message to families"), ("payment_request", "Pay link to customer"),
-             ("payment_received", "Payment thank-you to customer"), ("office_payment", "Payment alert to office")]
+             ("payment_received", "Payment thank-you to customer"), ("office_payment", "Payment alert to office"),
+             ("ws_invite", "Wholesale login invite"), ("ws_reset", "Wholesale password reset"),
+             ("ws_order", "Wholesale order confirmation"), ("ws_office_order", "Wholesale order alert to office")]
     kind = models.CharField(max_length=24, choices=KINDS)
     to = models.EmailField()
     subject = models.CharField(max_length=200)
@@ -435,7 +437,9 @@ class SquareCheckout(models.Model):
     only then does a real Order get made, so unpaid card orders never show up anywhere."""
     FUNDRAISER, REQUEST = "fundraiser", "request"
     OPEN, PAID = "open", "paid"
-    kind = models.CharField(max_length=12, choices=[(FUNDRAISER, "Fundraiser order"), (REQUEST, "Payment request")])
+    WHOLESALE = "wholesale"
+    kind = models.CharField(max_length=12, choices=[(FUNDRAISER, "Fundraiser order"), (REQUEST, "Payment request"),
+                                                    (WHOLESALE, "Wholesale order")])
     status = models.CharField(max_length=6, choices=[(OPEN, "Not paid (yet)"), (PAID, "Paid")], default=OPEN)
     token = models.CharField(max_length=40, unique=True, default=new_token)
     # fundraiser order waiting for payment
@@ -446,6 +450,12 @@ class SquareCheckout(models.Model):
     note = models.CharField(max_length=200, blank=True)
     lines = models.JSONField(default=list, blank=True, help_text="[flavor, size, qty, unit price]")
     order = models.OneToOneField("Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="checkout")
+    # wholesale order waiting for payment (uses lines / note above too)
+    wholesale_customer = models.ForeignKey("WholesaleCustomer", null=True, blank=True, on_delete=models.PROTECT,
+                                           related_name="checkouts")
+    delivery_date = models.DateField(null=True, blank=True)
+    wholesale_order = models.OneToOneField("WholesaleOrder", null=True, blank=True, on_delete=models.SET_NULL,
+                                           related_name="checkout")
     # payment request
     payment_request = models.ForeignKey(PaymentRequest, null=True, blank=True, on_delete=models.CASCADE,
                                         related_name="checkouts")
@@ -468,3 +478,95 @@ class SquareCheckout(models.Model):
     def __str__(self):
         who = self.buyer_name or (self.payment_request.name if self.payment_request_id else "")
         return f"{who} ${self.amount + self.fee:,.2f} ({self.get_status_display()})"
+
+
+# ---------------------------------------------------------------- wholesale (stores)
+class WholesaleCustomer(models.Model):
+    """A store that buys frozen pizzas. Logs in at /wholesale/login/ with its email (a plain, non-office Django user)."""
+    business = models.CharField("business name", max_length=120)
+    contact = models.CharField("contact name", max_length=100, blank=True)
+    email = models.EmailField("login email", unique=True, help_text="They log in with this. Invite them from the list.")
+    phone = models.CharField(max_length=30, blank=True)
+    address = models.CharField("delivery address", max_length=200, blank=True)
+    delivery_notes = models.CharField(max_length=200, blank=True, help_text="Shown to them, e.g. Tuesdays, back door")
+    office_notes = models.TextField(blank=True)
+    active = models.BooleanField(default=True, help_text="Untick to stop them logging in and ordering.")
+    user = models.OneToOneField("auth.User", null=True, blank=True, editable=False, on_delete=models.SET_NULL,
+                                related_name="wholesale")
+    invited_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["business"]
+        verbose_name = "wholesale customer"
+
+    def __str__(self):
+        return self.business
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or "").strip().lower()
+        super().save(*args, **kwargs)
+
+    def own_prices(self):
+        return {(p.flavor, p.size): p.price for p in self.prices.all()}
+
+
+def _flavor_choices():
+    from .content import FLAVORS
+    return [(f["slug"], f["name"]) for f in FLAVORS]
+
+
+class WholesalePrice(models.Model):
+    """This store's own price for one flavor + size (instead of the standard wholesale price)."""
+    customer = models.ForeignKey(WholesaleCustomer, on_delete=models.CASCADE, related_name="prices")
+    flavor = models.CharField(max_length=20, choices=_flavor_choices)
+    size = models.CharField(max_length=3, choices=[("10", '10"'), ("12", '12"'), ("gf", 'GF 12"')])
+    price = models.DecimalField(max_digits=7, decimal_places=2)
+
+    class Meta:
+        unique_together = [("customer", "flavor", "size")]
+        verbose_name = "special price"
+
+
+class WholesaleOrder(models.Model):
+    NEW, CONFIRMED, DELIVERED, CANCELLED = "new", "confirmed", "delivered", "cancelled"
+    STATUSES = [(NEW, "New"), (CONFIRMED, "Confirmed"), (DELIVERED, "Delivered"), (CANCELLED, "Cancelled")]
+    CARD, DELIVERY = "card", "delivery"
+    PAYMENTS = [(CARD, "Paid by card online"), (DELIVERY, "Pay on delivery")]
+    customer = models.ForeignKey(WholesaleCustomer, on_delete=models.PROTECT, related_name="orders")
+    status = models.CharField(max_length=10, choices=STATUSES, default=NEW)
+    payment = models.CharField(max_length=10, choices=PAYMENTS)
+    paid = models.BooleanField(default=False)
+    delivery_date = models.DateField("delivery date asked for", null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    pizzas = models.PositiveIntegerField(default=0)
+    total = models.DecimalField(max_digits=9, decimal_places=2, default=0)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "wholesale order"
+
+    def __str__(self):
+        return f"{self.number} - {self.customer}"
+
+    @property
+    def number(self):
+        return f"W{1000 + self.pk}" if self.pk else "W(new)"
+
+
+class WholesaleOrderLine(models.Model):
+    order = models.ForeignKey(WholesaleOrder, on_delete=models.CASCADE, related_name="lines")
+    flavor = models.CharField(max_length=20)
+    size = models.CharField(max_length=3, choices=[("10", '10"'), ("12", '12"'), ("gf", 'GF 12"')])
+    qty = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=7, decimal_places=2)
+
+    @property
+    def flavor_name(self):
+        from .content import FLAVORS
+        return next((f["name"] for f in FLAVORS if f["slug"] == self.flavor), self.flavor)
+
+    @property
+    def line_total(self):
+        return self.unit_price * self.qty

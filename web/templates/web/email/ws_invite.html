@@ -1,0 +1,10 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Hi{% if c.contact %} {{ c.contact }}{% endif %},</p>
+<p><strong>{{ c.business }}</strong> can now order Roundbelly's pizzas online, at your prices, any time.</p>
+{% include "web/email/_button.html" with href=link label="Set my password" %}
+<p style="font-family:Arial,sans-serif;font-size:14px;margin-top:0;">The link works for 7 days. After that, log in any time at <a href="{{ login }}" style="color:#a3281c;">{{ login }}</a> with this email ({{ c.email }}).</p>
+<p>Orders are a minimum of 12 pizzas, mixed any way you like. Pay by card online or pay on delivery.</p>
+<p>Questions? Just reply, or call {{ site.phone }}.</p>
+<p>Thank you!<br>Adam<br>Roundbelly's Pizza</p>
+{% endblock %}

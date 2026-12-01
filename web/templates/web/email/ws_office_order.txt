@@ -1,0 +1,10 @@
+{{ c.business }} placed order {{ o.number }}{% if c.contact %} ({{ c.contact }}{% if c.phone %}, {{ c.phone }}{% endif %}){% endif %}:
+{% for l in lines %}
+  {{ l.qty }} x {{ l.flavor_name }} {{ l.get_size_display }} @ ${{ l.unit_price|floatformat:2 }}{% endfor %}
+
+  {{ o.pizzas }} pizzas, ${{ o.total|floatformat:2 }} - {{ o.get_payment_display }}
+{% if o.delivery_date %}  Delivery asked for: {{ o.delivery_date|date:"l, F j" }}
+{% endif %}{% if o.note %}  Note: {{ o.note }}
+{% endif %}{% if c.address %}  Deliver to: {{ c.address }}
+{% endif %}
+Open it in the office: {{ office_link }}

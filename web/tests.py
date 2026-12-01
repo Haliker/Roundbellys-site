@@ -710,3 +710,116 @@ class PictureTest(TestCase):
         r = self.client.post(reverse("admin:web_booking_change", args=[b.pk]), {**data, "remove_picture": "on"})
         b.refresh_from_db()
         self.assertEqual((b.photo_id, Picture.objects.count()), (None, 0))
+
+
+@override_settings(SQUARE_ACCESS_TOKEN="tok", SQUARE_LOCATION_ID="LOC1")
+class WholesaleTest(TestCase):
+    def setUp(self):
+        from unittest import mock
+        from django.contrib.auth.models import User
+        from .models import WholesaleCustomer, WholesalePrice
+        self.fake = FakeSquare()
+        p = mock.patch("web.square.api", self.fake)
+        p.start()
+        self.addCleanup(p.stop)
+        self.office = User.objects.create_superuser("office", "o@example.com", "pw")
+        self.c = WholesaleCustomer.objects.create(business="Corner Market", contact="Sam", email="Sam@CornerMarket.com",
+                                                  phone="574-555-0150", address="9 Elm St")
+        WholesalePrice.objects.create(customer=self.c, flavor="deluxe", size="12", price=D("7.50"))
+
+    def _invite_and_set_password(self):
+        import re
+        self.client.force_login(self.office)
+        self.client.post(reverse("admin:web_wholesalecustomer_changelist"),
+                         {"action": "invite_stores", "_selected_action": [self.c.pk]})
+        self.client.logout()
+        m = mail.outbox[-1]
+        self.assertEqual(m.to, ["sam@cornermarket.com"])
+        link = re.search(r"https?://\S+/wholesale/set-password/\S+/", m.body).group(0)
+        path = link.split("testserver", 1)[1]
+        r = self.client.get(path, follow=True)                 # Django swaps the token for a session link
+        self.assertContains(r, "Save my password")
+        r = self.client.post(r.redirect_chain[-1][0], {"new_password1": "Pizza-Freezer-27", "new_password2": "Pizza-Freezer-27"})
+        self.assertRedirects(r, reverse("web:ws_login"))
+        return link
+
+    def _login(self):
+        return self.client.post(reverse("web:ws_login"), {"username": "sam@cornermarket.com", "password": "Pizza-Freezer-27"})
+
+    def test_invite_set_password_log_in_and_order_pay_on_delivery(self):
+        from .models import WholesaleOrder
+        self._invite_and_set_password()
+        self.c.refresh_from_db()
+        self.assertTrue(self.c.user and not self.c.user.is_staff)
+        self.assertRedirects(self._login(), reverse("web:ws_order"))
+        page = self.client.get(reverse("web:ws_order"))
+        self.assertContains(page, "$5")          # standard cheese 10"
+        self.assertContains(page, "$7.50")       # their own deluxe 12" price
+        self.assertNotContains(page, "$13")      # never fundraiser prices
+        r = self.client.post(reverse("web:ws_order"), {"q_cheese_10": "8", "q_deluxe_12": "3", "payment": "delivery"})
+        self.assertContains(r, "minimum order is 12 pizzas. You have 11")
+        self.assertEqual(WholesaleOrder.objects.count(), 0)
+        mail.outbox.clear()
+        r = self.client.post(reverse("web:ws_order"), {"q_cheese_10": "9", "q_deluxe_12": "3", "payment": "delivery",
+                                                       "note": "Back door"})
+        o = WholesaleOrder.objects.get()
+        self.assertRedirects(r, reverse("web:ws_order_detail", args=[o.pk]))
+        self.assertEqual((o.pizzas, o.total, o.payment, o.paid, o.status), (12, D("67.50"), "delivery", False, "new"))
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["adam@roundbellyspizza.com", "sam@cornermarket.com"])
+        self.assertIn(o.number, mail.outbox[0].subject + mail.outbox[1].subject)
+        # reorder prefills the last order
+        self.assertContains(self.client.get(reverse("web:ws_order") + f"?reorder={o.pk}"), 'value="9"')
+
+    def test_card_order_only_exists_once_paid(self):
+        from .models import SquareCheckout, WholesaleOrder
+        self._invite_and_set_password()
+        self._login()
+        r = self.client.post(reverse("web:ws_order"), {"q_pepperoni_gf": "12", "payment": "card"})
+        self.assertRedirects(r, "https://square.test/pay/1", fetch_redirect_response=False)
+        co = SquareCheckout.objects.get()
+        self.assertEqual((co.kind, co.amount, co.fee), ("wholesale", D("84"), D("0")))   # 12 x $7, no card fee
+        self.assertEqual(WholesaleOrder.objects.count(), 0)
+        self.fake.pay(co.square_order_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.get(reverse("web:ws_paid", args=[co.token]))
+        o = WholesaleOrder.objects.get()
+        self.assertRedirects(r, reverse("web:ws_order_detail", args=[o.pk]))
+        self.assertEqual((o.payment, o.paid, o.total), ("card", True, D("84")))
+
+    def test_stores_only_see_their_own_orders_and_never_the_office(self):
+        from django.contrib.auth.models import User
+        from .models import WholesaleCustomer
+        from . import square as sq
+        other = WholesaleCustomer.objects.create(business="Gas N Go", email="g@example.com")
+        theirs = sq.make_wholesale_order(other, [("cheese", "10", 12, D("5"))], "delivery", None, "")
+        self._invite_and_set_password()
+        self._login()
+        self.assertEqual(self.client.get(reverse("web:ws_order_detail", args=[theirs.pk])).status_code, 404)
+        self.assertNotEqual(self.client.get("/office/").status_code, 200)
+        # an office login can't use the store pages, a turned-off store can't log in
+        self.client.logout()
+        self.client.force_login(self.office)
+        self.assertRedirects(self.client.get(reverse("web:ws_order")),
+                             f"{reverse('web:ws_login')}?next={reverse('web:ws_order')}", fetch_redirect_response=False)
+        self.client.logout()
+        self.c.active = False
+        self.c.save()
+        r = self._login()
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "isn&#x27;t set up for wholesale")
+
+    def test_forgot_password_never_says_who_has_an_account(self):
+        self._invite_and_set_password()
+        mail.outbox.clear()
+        for email in ["sam@cornermarket.com", "nobody@example.com"]:
+            r = self.client.post(reverse("web:ws_forgot"), {"email": email}, follow=True)
+            self.assertContains(r, "If that email has a wholesale login")
+        self.assertEqual([m.to for m in mail.outbox], [["sam@cornermarket.com"]])
+
+    def test_minimum_and_price_tampering(self):
+        from .models import WholesaleOrder
+        self._invite_and_set_password()
+        self._login()
+        # posted prices are ignored; only quantities count
+        self.client.post(reverse("web:ws_order"), {"q_cheese_10": "12", "price_cheese_10": "0.01", "payment": "delivery"})
+        self.assertEqual(WholesaleOrder.objects.get().total, D("60"))

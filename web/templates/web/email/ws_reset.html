@@ -1,0 +1,6 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Someone (hopefully you) asked to reset the wholesale ordering password for <strong>{{ c.business }}</strong>.</p>
+{% include "web/email/_button.html" with href=link label="Set a new password" %}
+<p style="font-family:Arial,sans-serif;font-size:14px;">The link works for 7 days. If you didn't ask, you can ignore this email - nothing changes.</p>
+{% endblock %}

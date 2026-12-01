@@ -1,0 +1,8 @@
+Someone (hopefully you) asked to reset the wholesale ordering password for {{ c.business }}.
+
+Set a new password here (the link works for 7 days):
+{{ link }}
+
+If you didn't ask, you can ignore this email - nothing changes.
+
+Roundbelly's Pizza

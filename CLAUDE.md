@@ -107,7 +107,20 @@ photo NOT used until Adam confirms the parents' OK.
      or check by mail (no fee). Paid -> request marked paid, catering office_notes stamped, thank-you to customer +
      alert to OFFICE_EMAIL. Office: Payment requests, Card payments (read-only).
    Still to do: sale auto-close, ERP sync, refunds (done in Square's dashboard for now).
-4. Wholesale logins with each customer's own pricing.
+4. Wholesale ordering - BUILT (Dec 1 2026), `web/wholesale.py` + templates `web/ws/`: `WholesaleCustomer` (business,
+   contact, login email - stored lowercase, unique; address, delivery_notes shown to them, active) linked to a plain
+   NON-staff Django User (`ensure_user`: username = email, unusable password until set; refuses an email used by
+   staff or another store). Office: Wholesale customers -> action "Email a login invite" (set-password link via
+   Django's token, PASSWORD_RESET_TIMEOUT 7 days) - login status column; special prices inline (`WholesalePrice`
+   per flavor + size; else content.WHOLESALE standard Classics 5/6/7, Specialties 6/7/8, Works 7/8/9).
+   /wholesale/login/ (only active stores; office logins refused there), /forgot/ (never says who has an account),
+   /set-password/<uidb64>/<token>/, /order/ (grid at their prices, max 500 per box, MINIMUM 12 pizzas =
+   content.WHOLESALE_MIN, live "add N more" note, delivery date (after today) + note, pay by card (Square, no fee,
+   kind "wholesale" checkout -> order made only once paid, /wholesale/paid/<token>/) or pay on delivery),
+   ?reorder=<pk> prefills, /orders/ + /orders/<pk>/ (own only, 404 otherwise). `WholesaleOrder` number W1000+pk,
+   status new/confirmed/delivered/cancelled, paid flag; office actions mark confirmed / delivered / paid / cancelled.
+   Emails ws_invite / ws_reset / ws_order (store) / ws_office_order (OFFICE_EMAIL). Orders are re-entered in the ERP
+   by hand until stage 5. Public /wholesale/ page has a "Customer login" button.
 5. ERP sync - the ERP (ch-erp, company RB) always starts the connection; the website never holds ERP credentials.
    Signed requests, scoped keys, ERP treats website data as untrusted drafts. Minors' contact info stays here.
 Domain: LIVE on Render since Nov 28 2026. Registrar + DNS = Squarespace (nameservers switched from Wix): A @ 216.24.57.1,

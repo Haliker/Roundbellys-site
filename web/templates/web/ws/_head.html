@@ -1,0 +1,14 @@
+<section class="pagehead pagehead--red wshead">
+  <div class="wrap">
+    <p class="frhead__kicker">Wholesale ordering</p>
+    <h1 class="pagehead__title">{{ title }}</h1>
+    {% if store %}
+    <nav class="wsnav" aria-label="Wholesale">
+      <span class="wsnav__who">{{ store.business }}</span>
+      <a href="{% url 'web:ws_order' %}">New order</a>
+      <a href="{% url 'web:ws_orders' %}">Past orders</a>
+      <form method="post" action="{% url 'web:ws_logout' %}" class="inline">{% csrf_token %}<button type="submit" class="linkbtn wsnav__out">Log out</button></form>
+    </nav>
+    {% endif %}
+  </div>
+</section>

@@ -1,0 +1,12 @@
+Thanks, {{ c.business }}! We got order {{ o.number }}:
+{% for l in lines %}
+  {{ l.qty }} x {{ l.flavor_name }} {{ l.get_size_display }} @ ${{ l.unit_price|floatformat:2 }}{% endfor %}
+
+  {{ o.pizzas }} pizzas, ${{ o.total|floatformat:2 }}
+  {{ o.get_payment_display }}
+{% if o.delivery_date %}  Delivery asked for: {{ o.delivery_date|date:"l, F j" }}
+{% endif %}{% if o.note %}  Note: {{ o.note }}
+{% endif %}
+We'll confirm your delivery day. See the order any time: {{ link }}
+
+Roundbelly's Pizza

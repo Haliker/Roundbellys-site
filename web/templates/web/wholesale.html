@@ -11,7 +11,8 @@
   <h2 class="h3">What you can stock</h2>
   <p>All seven flavors ({% for f in flavors %}{{ f.name }}{% if not forloop.last %}, {% endif %}{% endfor %}) in 10" and 12", plus gluten-free. Made and packed in our USDA-inspected kitchen in South Bend, each one labeled with its pack date.</p>
   <h2 class="h3">How to start</h2>
-  <p>Tell us about your store and we'll set you up with pricing and a delivery day. Already a wholesale customer? Call or email your order as usual.</p>
-  <p><a class="btn btn--red" href="{% url 'web:contact' %}?topic=wholesale">Ask about wholesale</a></p>
+  <p>Tell us about your store and we'll set you up with pricing, a delivery day and your own login to order online. Orders are a minimum of 12 pizzas, mixed any way you like.</p>
+  <p class="btnrow"><a class="btn btn--red" href="{% url 'web:contact' %}?topic=wholesale">Ask about wholesale</a>
+  <a class="btn btn--yellow" href="{% url 'web:ws_login' %}">Customer login</a></p>
 </section>
 {% endblock %}

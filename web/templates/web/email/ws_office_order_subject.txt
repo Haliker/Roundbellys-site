@@ -1,0 +1,1 @@
+Wholesale order {{ o.number }}: {{ c.business }}, {{ o.pizzas }} pizzas{% if o.paid %} (paid by card){% endif %}

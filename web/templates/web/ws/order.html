@@ -1,0 +1,29 @@
+{% extends "web/base.html" %}{% load static %}
+{% block title %}Order | Roundbelly's wholesale{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "web/ws/_head.html" with title="Place an order" %}
+<section class="wrap section">
+  {% include "web/fr/_msgs.html" %}
+  <p class="lede">Mix any flavors and sizes. Minimum order: <strong>{{ minimum }} pizzas</strong>.{% if store.delivery_notes %} Delivery: {{ store.delivery_notes }}.{% endif %}</p>
+  {% if last and not posted %}<p><a class="btn btn--yellow" href="?reorder={{ last.pk }}">Start from my last order ({{ last.number }}, {{ last.pizzas }} pizzas)</a></p>{% endif %}
+  <form method="post" novalidate class="orderform" data-minimum="{{ minimum }}">
+    {% csrf_token %}
+    <h2 class="h3">1. Pick your pizzas</h2>
+    {% include "web/fr/_grid.html" %}
+    <p class="field__help" data-min-note>Minimum {{ minimum }} pizzas.</p>
+    <h2 class="h3">2. Delivery and payment</h2>
+    {% if card_error %}<p class="alert" role="alert">{{ card_error }}</p>{% endif %}
+    {% if form.errors %}<p class="alert" role="alert">Some details need a look. They're marked below.</p>{% endif %}
+    <div class="row2">{% include "web/_field.html" with f=form.delivery_date %}</div>
+    {% include "web/_field.html" with f=form.note %}
+    <div class="field"><span class="field__label">{{ form.payment.label }}</span>
+      <div class="choices choices--stack">{% for r in form.payment %}<label class="choice">{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+      {% for e in form.payment.errors %}<p class="field__err">{{ e }}</p>{% endfor %}
+    </div>
+    {% if card_ok %}<p class="field__help">Paying by card? You'll finish on Square's secure payment page, then come right back here. No card fee.</p>{% endif %}
+    <button class="btn btn--red btn--big" type="submit">Place my order</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'web/js/fr.js' %}"></script>{% endblock %}

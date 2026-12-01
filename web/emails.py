@@ -197,3 +197,26 @@ def payment_received(co, base):
     if pr.catering_id:
         ctx["office_link"] = base + reverse("admin:web_cateringrequest_change", args=[pr.catering_id])
     send("office_payment", settings.OFFICE_EMAIL, ctx)
+
+
+# ---------------------------------------------------------------- wholesale
+def wholesale_login_link(customer, base, reset=False):
+    """Invite (or 'forgot password') email with a link to set their password."""
+    from .wholesale import ensure_user, token_link
+    ensure_user(customer)
+    e = send("ws_reset" if reset else "ws_invite", customer.email, {
+        "c": customer, "link": token_link(customer, base), "login": url(base, "web:ws_login")},
+        reply_to=settings.OFFICE_EMAIL)
+    if e and e.status == EmailLog.SENT and not reset:
+        from django.utils import timezone
+        type(customer).objects.filter(pk=customer.pk).update(invited_at=timezone.now())
+    return e
+
+
+def wholesale_order(order, base):
+    """Confirmation to the store + an alert to the office."""
+    ctx = {"o": order, "c": order.customer, "lines": list(order.lines.all()),
+           "link": url(base, "web:ws_order_detail", order.pk),
+           "office_link": base + reverse("admin:web_wholesaleorder_change", args=[order.pk])}
+    send("ws_order", order.customer.email, ctx, reply_to=settings.OFFICE_EMAIL)
+    send("ws_office_order", settings.OFFICE_EMAIL, ctx, reply_to=order.customer.email)

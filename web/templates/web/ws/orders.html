@@ -1,0 +1,20 @@
+{% extends "web/base.html" %}
+{% block title %}Past orders | Roundbelly's wholesale{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "web/ws/_head.html" with title="Past orders" %}
+<section class="wrap section">
+  {% if orders %}
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>Order</th><th>Placed</th><th class="num">Pizzas</th><th class="num">Total</th><th>Status</th></tr></thead>
+    <tbody>{% for o in orders %}
+      <tr><td><a href="{% url 'web:ws_order_detail' o.pk %}">{{ o.number }}</a></td><td>{{ o.created|date:"M j, Y" }}</td>
+      <td class="num">{{ o.pizzas }}</td><td class="num">${{ o.total|floatformat:2 }}</td>
+      <td>{{ o.get_status_display }}{% if o.paid %}, paid{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <p class="lede">No orders yet.</p><p><a class="btn btn--red" href="{% url 'web:ws_order' %}">Place your first order</a></p>
+  {% endif %}
+</section>
+{% endblock %}

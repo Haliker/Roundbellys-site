@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import fundraise, payments, pictures, views
+from . import fundraise, payments, pictures, views, wholesale
 
 app_name = "web"
 urlpatterns = [
@@ -16,6 +16,15 @@ urlpatterns = [
     path("thanks/<slug:kind>/", views.thanks, name="thanks"),
     path("robots.txt", views.robots),
     path("img/<int:pk>/", pictures.serve, name="picture"),
+    # Wholesale ordering (stores)
+    path("wholesale/login/", wholesale.StoreLogin.as_view(), name="ws_login"),
+    path("wholesale/logout/", wholesale.logout_view, name="ws_logout"),
+    path("wholesale/forgot/", wholesale.forgot, name="ws_forgot"),
+    path("wholesale/set-password/<uidb64>/<token>/", wholesale.SetPassword.as_view(), name="ws_set_password"),
+    path("wholesale/order/", wholesale.order, name="ws_order"),
+    path("wholesale/orders/", wholesale.orders, name="ws_orders"),
+    path("wholesale/orders/<int:pk>/", wholesale.order_detail, name="ws_order_detail"),
+    path("wholesale/paid/<str:token>/", wholesale.paid, name="ws_paid"),
     # Payments
     path("pay/<str:token>/", payments.pay_page, name="pay"),
     path("pay/<str:token>/done/<str:co_token>/", payments.pay_done, name="pay_done"),

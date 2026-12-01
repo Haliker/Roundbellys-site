@@ -9,7 +9,8 @@ from django.utils.html import format_html
 
 from . import pictures
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
-                     SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout, Picture)
+                     SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout, Picture, WholesaleCustomer, WholesaleOrder,
+                     WholesaleOrderLine, WholesalePrice)
 
 
 class UpcomingFilter(admin.SimpleListFilter):
@@ -414,3 +415,118 @@ class SquareCheckoutAdmin(admin.ModelAdmin):
     @admin.display(description="who")
     def who(self, obj):
         return obj.buyer_name or (obj.payment_request.name if obj.payment_request_id else "")
+
+
+
+# ---------------------------------------------------------------- wholesale
+class WholesalePriceInline(admin.TabularInline):
+    model = WholesalePrice
+    extra = 0
+    verbose_name_plural = ("special prices (leave empty to use the standard wholesale prices: Classics $5/$6/$7, "
+                           "Specialties $6/$7/$8, The Works $7/$8/$9)")
+
+
+@admin.action(description="Email a login invite (set-password link)")
+def invite_stores(modeladmin, request, queryset):
+    from . import emails
+    base = emails.base_url(request)
+    for c in queryset:
+        if not c.active:
+            messages.warning(request, f"{c.business} is turned off - tick Active first.")
+            continue
+        try:
+            e = emails.wholesale_login_link(c, base)
+        except ValueError as err:
+            messages.error(request, f"{c.business}: {err}")
+            continue
+        if e.status == EmailLog.SENT:
+            messages.success(request, f"Invite emailed to {c.business} ({c.email}).")
+        else:
+            messages.error(request, f"The invite to {c.email} failed: {e.error}")
+
+
+@admin.register(WholesaleCustomer)
+class WholesaleCustomerAdmin(admin.ModelAdmin):
+    list_display = ["business", "contact", "email", "phone", "active", "login", "orders_placed"]
+    list_filter = ["active"]
+    search_fields = ["business", "contact", "email", "phone"]
+    inlines = [WholesalePriceInline]
+    actions = [invite_stores]
+    readonly_fields = ["login", "invited_at"]
+    fieldsets = [
+        (None, {"fields": ["business", "contact", "email", "phone", "address", "delivery_notes", "active"]}),
+        ("Login", {"fields": ["login", "invited_at"], "description": "Tick the store on the list and choose "
+                   "\"Email a login invite\" - they set their own password."}),
+        ("Office only", {"fields": ["office_notes"]}),
+    ]
+
+    @admin.display(description="login")
+    def login(self, obj):
+        u = obj.user if obj and obj.pk else None
+        if u is None:
+            return "Not invited yet"
+        if not u.has_usable_password():
+            return "Invited, password not set yet"
+        return f"Set up{(', last in ' + u.last_login.strftime('%b %-d, %Y')) if u.last_login else ''}"
+
+    @admin.display(description="orders")
+    def orders_placed(self, obj):
+        return obj.orders.exclude(status=WholesaleOrder.CANCELLED).count()
+
+    def save_model(self, request, obj, form, change):
+        obj.email = obj.email.strip().lower()
+        super().save_model(request, obj, form, change)
+        if obj.user_id:
+            from .wholesale import ensure_user
+            try:
+                ensure_user(obj)
+            except ValueError as err:
+                messages.error(request, str(err))
+
+
+class WholesaleLineInline(admin.TabularInline):
+    model = WholesaleOrderLine
+    extra = 0
+    fields = ["flavor", "size", "qty", "unit_price"]
+
+
+def _ws_status(status, label):
+    @admin.action(description=label)
+    def act(modeladmin, request, queryset):
+        n = queryset.update(status=status)
+        messages.success(request, f"{n} order(s) marked {dict(WholesaleOrder.STATUSES)[status].lower()}.")
+    act.__name__ = f"mark_{status}"
+    return act
+
+
+@admin.action(description="Mark paid")
+def ws_mark_paid(modeladmin, request, queryset):
+    n = queryset.update(paid=True)
+    messages.success(request, f"{n} order(s) marked paid.")
+
+
+@admin.register(WholesaleOrder)
+class WholesaleOrderAdmin(admin.ModelAdmin):
+    list_display = ["number", "customer", "created", "delivery_date", "pizzas", "total", "payment", "paid", "status"]
+    list_filter = ["status", "payment", "paid", "customer"]
+    search_fields = ["customer__business", "note"]
+    date_hierarchy = "created"
+    inlines = [WholesaleLineInline]
+    actions = [_ws_status(WholesaleOrder.CONFIRMED, "Mark confirmed"),
+               _ws_status(WholesaleOrder.DELIVERED, "Mark delivered"), ws_mark_paid,
+               _ws_status(WholesaleOrder.CANCELLED, "Mark cancelled")]
+    fields = ["customer", "status", "payment", "paid", "delivery_date", "note", "pizzas", "total", "created"]
+    readonly_fields = ["created", "pizzas", "total"]
+    autocomplete_fields = ["customer"]
+
+    @admin.display(description="order", ordering="pk")
+    def number(self, obj):
+        return obj.number
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        o = form.instance
+        lines = list(o.lines.all())
+        o.pizzas = sum(l.qty for l in lines)
+        o.total = sum((l.unit_price * l.qty for l in lines), 0)
+        o.save(update_fields=["pizzas", "total"])

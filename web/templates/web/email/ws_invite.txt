@@ -1,0 +1,16 @@
+Hi{% if c.contact %} {{ c.contact }}{% endif %},
+
+{{ c.business }} can now order Roundbelly's pizzas online, at your prices, any time.
+
+Set your password here (the link works for 7 days):
+{{ link }}
+
+After that, log in any time at {{ login }} with this email ({{ c.email }}).
+
+Orders are a minimum of 12 pizzas, mixed any way you like. Pay by card online or pay on delivery.
+
+Questions? Just reply, or call {{ site.phone }}.
+
+Thank you!
+Adam
+Roundbelly's Pizza

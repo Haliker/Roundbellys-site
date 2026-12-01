@@ -1,0 +1,9 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;font-size:20px;"><strong>Thanks, {{ c.business }}!</strong></p>
+<p>We got order <strong>{{ o.number }}</strong>:</p>
+{% include "web/email/_lines.html" with order=o %}
+<p>{{ o.get_payment_display }}.{% if o.delivery_date %} Delivery asked for: <strong>{{ o.delivery_date|date:"l, F j" }}</strong>.{% endif %}{% if o.note %}<br>Note: {{ o.note }}{% endif %}</p>
+<p>We'll confirm your delivery day.</p>
+{% include "web/email/_button.html" with href=link label="See the order" %}
+{% endblock %}

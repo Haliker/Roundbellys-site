@@ -1,0 +1,20 @@
+{% extends "web/base.html" %}
+{% block title %}Order {{ o.number }} | Roundbelly's wholesale{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "web/ws/_head.html" with title="Order "|add:o.number %}
+<section class="wrap section narrow">
+  {% include "web/fr/_msgs.html" %}
+  <p class="lede">Placed {{ o.created|date:"l, F j, Y" }}. Status: <strong>{{ o.get_status_display }}</strong>. {{ o.get_payment_display }}{% if o.payment == "delivery" and o.paid %} (paid){% endif %}.</p>
+  {% if o.delivery_date %}<p>Delivery asked for: <strong>{{ o.delivery_date|date:"l, F j" }}</strong></p>{% endif %}
+  <div class="tablewrap"><table class="tbl">
+    <thead><tr><th>Pizza</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead>
+    <tbody>{% for l in lines %}
+      <tr><td>{{ l.flavor_name }} {{ l.get_size_display }}</td><td class="num">{{ l.qty }}</td><td class="num">${{ l.unit_price|floatformat:2 }}</td><td class="num">${{ l.line_total|floatformat:2 }}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><th>{{ o.pizzas }} pizzas</th><th></th><th></th><th class="num">${{ o.total|floatformat:2 }}</th></tr></tfoot>
+  </table></div>
+  {% if o.note %}<p>Your note: {{ o.note }}</p>{% endif %}
+  <p><a class="btn btn--yellow" href="{% url 'web:ws_order' %}?reorder={{ o.pk }}">Order this again</a></p>
+</section>
+{% endblock %}

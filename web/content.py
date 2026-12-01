@@ -24,6 +24,11 @@ TIERS = {
     "works": {"name": "The Works", "prices": (13, 15, 16)},
 }
 
+# Standard wholesale prices per pizza (stores): 10" / 12" / gluten-free 12". A store can have its own prices
+# (WholesalePrice rows, set in the office) - those win.
+WHOLESALE = {"classic": (5, 6, 7), "specialty": (6, 7, 8), "works": (7, 8, 9)}
+WHOLESALE_MIN = 12  # pizzas per order
+
 TEAM_SHARE = 0.40
 AVERAGE_PIZZA = 13  # used only for the "what could we raise" calculator, and said so on the page
 
@@ -48,18 +53,30 @@ def price(slug, size):
     return TIERS[f["tier"]]["prices"][idx]
 
 
-def order_grid():
-    """Rows for the order screens: each flavor with its three prices."""
+def wholesale_price(slug, size, own=None):
+    """A store's price for one pizza: its own price (own = {(slug, size): price}) else the standard wholesale price."""
+    if own and (slug, size) in own:
+        return own[(slug, size)]
+    f = next((f for f in FLAVORS if f["slug"] == slug), None)
+    idx = {"10": 0, "12": 1, "gf": 2}.get(size)
+    if f is None or idx is None:
+        return None
+    return WHOLESALE[f["tier"]][idx]
+
+
+def order_grid(price_fn=None):
+    """Rows for the order screens: each flavor with its three prices (fundraiser prices unless price_fn given)."""
+    price_fn = price_fn or price
     rows = []
     for f in FLAVORS:
-        p = TIERS[f["tier"]]["prices"]
-        rows.append({**f, "cells": [{"size": s, "label": lab, "price": p[i], "name": f"q_{f['slug']}_{s}"}
-                                    for i, (s, lab) in enumerate(SIZES)]})
+        rows.append({**f, "cells": [{"size": s, "label": lab, "price": price_fn(f["slug"], s),
+                                     "name": f"q_{f['slug']}_{s}"} for s, lab in SIZES]})
     return rows
 
 
-def read_grid(data, max_each=50):
+def read_grid(data, max_each=50, price_fn=None):
     """Turn posted q_<flavor>_<size> boxes into [(slug, size, qty, unit_price)]. Prices come from here, never the form."""
+    price_fn = price_fn or price
     out = []
     for f in FLAVORS:
         for s, _ in SIZES:
@@ -71,5 +88,5 @@ def read_grid(data, max_each=50):
             except ValueError:
                 continue
             if q > 0:
-                out.append((f["slug"], s, min(q, max_each), price(f["slug"], s)))
+                out.append((f["slug"], s, min(q, max_each), price_fn(f["slug"], s)))
     return out
