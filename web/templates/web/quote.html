@@ -1,0 +1,72 @@
+{% extends "web/base.html" %}
+{% block title %}Your quote {{ q.number }} | Roundbelly's Pizza{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="pagehead pagehead--red">
+  <div class="wrap">
+    <p class="frhead__kicker">Quote {{ q.number }} for {{ q.name }}</p>
+    <h1 class="pagehead__title">{{ q.event_type }}, {{ q.event_date|date:"F j" }}</h1>
+  </div>
+</section>
+<section class="wrap section narrow">
+  {% if not_ready %}
+  <div class="callout"><h2 class="h3">This quote isn't ready yet.</h2><p>Call <a href="tel:{{ site.phone }}">{{ site.phone }}</a> and we'll sort it out.</p></div>
+  {% else %}
+  {% if q.status == "approved" %}
+    <div class="paybox paybox--done">
+      <h2 class="h2">You approved this quote. Thank you!</h2>
+      {% if q.deposit_paid %}<p>Your deposit is paid and <strong>{{ q.event_date|date:"l, F j" }}</strong> is booked. We'll email the balance link around {{ q.balance_due|date:"F j" }}.</p>
+      {% elif q.deposit_request %}<p>The last step is your deposit, which holds the date.</p>
+      <p><a class="btn btn--red btn--big" href="{% url 'web:pay' q.deposit_request.token %}">Pay the ${{ q.deposit|floatformat:"2g" }} deposit</a></p>{% endif %}
+    </div>
+  {% elif q.status == "declined" %}
+    <div class="callout"><h2 class="h3">This quote is closed.</h2><p>Want to pick it back up? Call <a href="tel:{{ site.phone }}">{{ site.phone }}</a>.</p></div>
+  {% elif q.expired %}
+    <div class="callout"><h2 class="h3">This quote expired on {{ q.valid_until|date:"F j" }}.</h2><p>Dates fill up, so give us a call at <a href="tel:{{ site.phone }}">{{ site.phone }}</a> and we'll check yours and send a fresh one.</p></div>
+  {% endif %}
+
+  {% if q.message %}<p class="lede">{{ q.message|linebreaksbr }}</p>{% endif %}
+
+  <dl class="quotefacts">
+    <div><dt>When</dt><dd>{{ q.event_date|date:"l, F j, Y" }}, serving from {{ q.start_time|time:"g:i A" }} for {{ q.service_hours }} hours</dd></div>
+    <div><dt>Where</dt><dd>{% if q.venue %}{{ q.venue }}, {% endif %}{{ q.address|default:"to be confirmed" }}</dd></div>
+    <div><dt>Guests</dt><dd>{{ q.guests }}, {{ q.style_name }}</dd></div>
+  </dl>
+
+  <div class="tablewrap"><table class="tbl quotetbl">
+    <thead><tr><th>Item</th><th class="num quotetbl__col">Qty</th><th class="num quotetbl__col">Each</th><th class="num">Amount</th></tr></thead>
+    <tbody>{% for l in lines %}
+      <tr><td>{{ l.description }}<span class="quotetbl__each">{{ l.qty|floatformat:"-2" }} &times; {{ l.unit_usd }}</span></td><td class="num quotetbl__col">{{ l.qty|floatformat:"-2" }}</td><td class="num quotetbl__col">{{ l.unit_usd }}</td><td class="num">{{ l.amount_usd }}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot>
+      <tr><td class="quotetbl__label">Subtotal</td><td class="quotetbl__col"></td><td class="quotetbl__col"></td><td class="num">${{ q.subtotal|floatformat:"2g" }}</td></tr>
+      <tr><td class="quotetbl__label">Sales tax ({{ q.tax_pct|floatformat:"-3" }}%)</td><td class="quotetbl__col"></td><td class="quotetbl__col"></td><td class="num">${{ q.tax|floatformat:"2g" }}</td></tr>
+      <tr class="quotetbl__total"><th class="quotetbl__label">Total</th><td class="quotetbl__col"></td><td class="quotetbl__col"></td><th class="num">${{ q.total|floatformat:"2g" }}</th></tr>
+      <tr><td class="quotetbl__label">Deposit to hold your date (25%)</td><td class="quotetbl__col"></td><td class="quotetbl__col"></td><td class="num">${{ q.deposit|floatformat:"2g" }}</td></tr>
+      <tr><td class="quotetbl__label">Balance due {{ q.balance_due|date:"F j, Y" }}</td><td class="quotetbl__col"></td><td class="quotetbl__col"></td><td class="num">${{ q.balance|floatformat:"2g" }}</td></tr>
+    </tfoot>
+  </table></div>
+
+  <h2 class="h3 quote__details">The details</h2>
+  <ul class="ticks">
+    <li>Your date is held once the deposit is paid. We email you a link for the balance {{ q.balance_due|date:"F j" }}, 7 days before your event.</li>
+    <li>Serving time is {{ q.service_hours }} hours. More time is ${{ extra_hour|floatformat:"0" }} an hour; setup and cleanup don't count.</li>
+    <li>Pay by check with no fee, or by card online (a {{ card_pct }}% card processing fee is added).</li>
+    <li>The Bus needs hard, level ground with at least 40 feet to park safely. We bring our own power and water.</li>
+    <li>Gratuity is optional and always appreciated by the crew.</li>
+  </ul>
+
+  {% if can_approve %}
+  <form method="post" class="paybox approveform">{% csrf_token %}
+    <h2 class="h2">Ready to book?</h2>
+    <p>Good until {{ q.valid_until|date:"F j" }}. Approving takes you straight to paying the ${{ q.deposit|floatformat:"2g" }} deposit.</p>
+    {% include "web/_field.html" with f=form.typed_name %}
+    <label class="check">{{ form.agree }} <span>{{ form.agree.label }}</span></label>
+    {% for e in form.agree.errors %}<p class="field__err">Please tick the box to approve.</p>{% endfor %}
+    <button class="btn btn--red btn--big" type="submit">Approve and pay deposit</button>
+  </form>
+  {% endif %}
+  <p class="fine">Questions or changes? Reply to our email or call <a href="tel:{{ site.phone }}">{{ site.phone }}</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

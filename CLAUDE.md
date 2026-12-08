@@ -63,8 +63,20 @@ photo NOT used until Adam confirms the parents' OK.
 ## Plan (stages)
 1. DONE (Nov 22 2026): public site - home, catering + instant estimate + request form, events, our pizza,
    fundraising info + application, wholesale, about, contact; office admin.
-2. Catering behind the scenes: deposit pay links DONE (Nov 28, see Square below); still to do: quotes, calendar,
-   reminders, Google Calendar sync of public events.
+2. Catering behind the scenes: deposit pay links DONE (Nov 28, see Square below). QUOTES DONE (Dec 8 2026),
+   `web/quotes.py`: `CateringQuote` (Q1000+pk; customer + event fields, style/guests/addons/extra_hours, personal
+   note, tax_pct (default SiteSettings.catering_tax_pct = 7, per quote e.g. MI 6), valid_until (SiteSettings
+   quote_valid_days 14), stored subtotal/tax/total/deposit (25% of total incl. tax) via recalc) + `QuoteLine`
+   (description, qty, unit_price - negative = discount). Office: Catering requests action "Make a quote" (lines
+   from pricing.estimate: style x guests, each add-on x guests, minimum adjustment, extra hours) -> edit lines /
+   "Rebuild the price lines" box -> "Save and email the quote" (status sent, request -> Quote sent). Customer page
+   /quote/<token>/ (drafts 404; expired after valid_until; terms list) -> typed name + agree box -> "Approve and pay
+   deposit" -> deposit PaymentRequest (once) -> /pay/<token>/; office alert email. Deposit paid (Square, or quote
+   action "Deposit paid by check") -> `book_event`: private Booking blocks the date, request -> Booked
+   (`quotes.on_payment` called from square._record). Balance (total - deposit amount) pay link emailed by
+   `send_due_balances` from 7 days before the event: `DailyKick` middleware (first visit of the day per worker,
+   background thread; off in tests), `manage.py send_balance_links`, or quote action "Send the balance pay link now".
+   Approved quotes' lines are locked. Still to do: calendar, reminders, Google Calendar sync of public events.
 3. Fundraising - FIRST VERSION BUILT (Nov 28 2026), `web/fundraise.py` + templates `web/fr/`:
    - No passwords: coordinator dashboard = private link /group/<token>/; seller page = private link /me/<token>/;
      public order page /s/<CODE>/ (5-letter code, no 0/O/1/I); family sign-up /join/<JOINCODE>/.

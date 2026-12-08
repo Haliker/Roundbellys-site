@@ -33,6 +33,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "web.quotes.DailyKick",
 ]
 try:  # whitenoise serves the CSS / pictures on Render; left out of local tests
     import whitenoise  # noqa: F401
@@ -128,3 +129,4 @@ SQUARE_VERSION = os.environ.get("SQUARE_VERSION", "2026-09-16")
 SQUARE_CARD_FEE_PCT = os.environ.get("SQUARE_CARD_FEE_PCT", "3")  # added to catering / office pay links paid by card
 
 PASSWORD_RESET_TIMEOUT = 7 * 24 * 3600  # wholesale invite / reset links last a week
+DAILY_KICK = not os.environ.get("TESTING")  # first visit of the day sends due catering balance links (web/quotes.py)

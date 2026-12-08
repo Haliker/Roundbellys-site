@@ -1,0 +1,1 @@
+Your Roundbelly's quote for {{ q.event_date|date:"F j" }} ({{ q.event_type }})

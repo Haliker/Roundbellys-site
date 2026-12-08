@@ -1,0 +1,6 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;"><strong>{{ q.approved_name }}</strong> approved quote <strong>{{ q.number }}</strong> for {{ q.name }}'s {{ q.event_type|lower }} on <strong>{{ q.event_date|date:"l, F j, Y" }}</strong>.</p>
+<p>Total ${{ q.total|floatformat:"2g" }}. The ${{ q.deposit|floatformat:"2g" }} deposit is now in front of them to pay. The date gets booked on the calendar once the deposit is paid (or when you mark it "Deposit paid by check").</p>
+{% include "web/email/_button.html" with href=office_link label="Open the quote" %}
+{% endblock %}

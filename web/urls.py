@@ -27,6 +27,7 @@ urlpatterns = [
     path("wholesale/paid/<str:token>/", wholesale.paid, name="ws_paid"),
     # Payments
     path("pay/<str:token>/", payments.pay_page, name="pay"),
+    path("quote/<str:token>/", payments.quote_page, name="quote"),
     path("pay/<str:token>/done/<str:co_token>/", payments.pay_done, name="pay_done"),
     path("square/webhook/", payments.webhook, name="square_webhook"),
     # Fundraisers

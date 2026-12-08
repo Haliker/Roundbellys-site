@@ -220,3 +220,15 @@ def wholesale_order(order, base):
            "office_link": base + reverse("admin:web_wholesaleorder_change", args=[order.pk])}
     send("ws_order", order.customer.email, ctx, reply_to=settings.OFFICE_EMAIL)
     send("ws_office_order", settings.OFFICE_EMAIL, ctx, reply_to=order.customer.email)
+
+
+# ---------------------------------------------------------------- catering quotes
+def quote_sent(q, base):
+    return send("quote_sent", q.email, {"q": q, "link": url(base, "web:quote", q.token)},
+                reply_to=settings.OFFICE_EMAIL)
+
+
+def quote_approved(q, base):
+    """Alert to the office when a customer approves (the deposit link is now in front of them)."""
+    return send("quote_approved", settings.OFFICE_EMAIL, {
+        "q": q, "office_link": base + reverse("admin:web_cateringquote_change", args=[q.pk])}, reply_to=q.email)

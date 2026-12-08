@@ -1,0 +1,6 @@
+{{ q.approved_name }} approved quote {{ q.number }} for {{ q.name }}'s {{ q.event_type|lower }} on {{ q.event_date|date:"l, F j, Y" }}.
+
+Total ${{ q.total|floatformat:"2g" }}; deposit ${{ q.deposit|floatformat:"2g" }} is now in front of them to pay.
+The date gets booked on the calendar once the deposit is paid (or when you mark it "Deposit paid by check").
+
+Open the quote: {{ office_link }}

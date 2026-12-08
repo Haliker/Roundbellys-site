@@ -238,6 +238,8 @@ def _record(co, pid, paid, label, receipt):
             pr = PaymentRequest.objects.select_for_update().get(pk=locked.payment_request_id)
             pr.status, pr.paid_at, pr.paid_total = PaymentRequest.PAID, timezone.now(), paid
             pr.save(update_fields=["status", "paid_at", "paid_total"])
+            from . import quotes
+            quotes.on_payment(pr)
             if pr.catering_id:
                 from .models import CateringRequest
                 cr = CateringRequest.objects.select_for_update().get(pk=pr.catering_id)

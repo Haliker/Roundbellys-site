@@ -1,0 +1,19 @@
+Hi {{ q.name }},
+{% if q.message %}
+{{ q.message }}
+{% endif %}
+Here's your quote {{ q.number }} for your {{ q.event_type|lower }} on {{ q.event_date|date:"l, F j, Y" }}:
+
+  {{ q.guests }} guests, {{ q.style_name }}
+  Total ${{ q.total|floatformat:"2g" }} (tax included)
+  ${{ q.deposit|floatformat:"2g" }} deposit holds your date; the rest is due {{ q.balance_due|date:"F j" }}.
+
+See the full quote and approve it here (good until {{ q.valid_until|date:"F j" }}):
+{{ link }}
+
+Approving takes you straight to paying the deposit, by card or check.
+
+Questions or changes? Just reply, or call {{ site.phone }}.
+
+Adam
+Roundbelly's Pizza

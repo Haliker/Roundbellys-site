@@ -1,0 +1,1 @@
+Quote {{ q.number }} approved: {{ q.name }}, {{ q.event_date|date:"M j" }}

@@ -9,7 +9,10 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import square
-from .models import PaymentRequest, SquareCheckout
+from django import forms
+
+from . import pricing, quotes
+from .models import CateringQuote, PaymentRequest, SquareCheckout
 
 log = logging.getLogger(__name__)
 
@@ -61,3 +64,23 @@ def webhook(request):
     except ValueError:
         pass
     return HttpResponse("ok")
+
+
+class ApproveForm(forms.Form):
+    typed_name = forms.CharField(label="Type your name to approve", max_length=100)
+    agree = forms.BooleanField(label="I approve this quote and the terms above.")
+
+
+def quote_page(request, token):
+    q = get_object_or_404(CateringQuote.objects.select_related("deposit_request"), token=token)
+    if q.status == CateringQuote.DRAFT:
+        return render(request, "web/quote.html", {"q": q, "not_ready": True}, status=404)
+    form = ApproveForm(request.POST or None, initial={"typed_name": q.name})
+    if request.method == "POST" and quotes.can_approve(q) and form.is_valid():
+        pr = quotes.approve(q, form.cleaned_data["typed_name"].strip())
+        return redirect("web:pay", token=pr.token)
+    if request.method == "POST" and q.status == CateringQuote.APPROVED and q.deposit_request_id:
+        return redirect("web:pay", token=q.deposit_request.token)
+    return render(request, "web/quote.html", {
+        "q": q, "lines": q.lines.all(), "form": form, "can_approve": quotes.can_approve(q),
+        "card_pct": pricing.CARD_FEE_PCT, "extra_hour": pricing.EXTRA_HOUR})

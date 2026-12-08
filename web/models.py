@@ -12,6 +12,11 @@ class SiteSettings(models.Model):
     tasting_place = models.CharField(max_length=100, default="Slice and Dice Game Cafe")
     tasting_days = models.CharField(max_length=100, default="Sundays, Mondays and Tuesdays")
     service_area = models.CharField(max_length=200, default="within about 75 minutes of South Bend")
+    catering_tax_pct = models.DecimalField(
+        "catering sales tax %", max_digits=5, decimal_places=3, default=7,
+        help_text="Starting tax rate on new catering quotes (each quote can change it, e.g. Michigan events). "
+                  "Check with your accountant whether a local food & beverage tax applies too.")
+    quote_valid_days = models.PositiveSmallIntegerField("quotes good for (days)", default=14)
     facebook_url = models.URLField(blank=True)
     instagram_url = models.URLField(blank=True)
 
@@ -388,7 +393,8 @@ class EmailLog(models.Model):
              ("group_message", "Coordinator message to families"), ("payment_request", "Pay link to customer"),
              ("payment_received", "Payment thank-you to customer"), ("office_payment", "Payment alert to office"),
              ("ws_invite", "Wholesale login invite"), ("ws_reset", "Wholesale password reset"),
-             ("ws_order", "Wholesale order confirmation"), ("ws_office_order", "Wholesale order alert to office")]
+             ("ws_order", "Wholesale order confirmation"), ("ws_office_order", "Wholesale order alert to office"),
+             ("quote_sent", "Catering quote to customer"), ("quote_approved", "Quote approved alert to office")]
     kind = models.CharField(max_length=24, choices=KINDS)
     to = models.EmailField()
     subject = models.CharField(max_length=200)
@@ -570,3 +576,126 @@ class WholesaleOrderLine(models.Model):
     @property
     def line_total(self):
         return self.unit_price * self.qty
+
+
+
+# ---------------------------------------------------------------- catering quotes
+class CateringQuote(models.Model):
+    """A priced quote for a catering event. Emailed as a link (/quote/<token>/); the customer approves it there and
+    goes straight to the deposit pay page. Deposit paid = date booked; the balance link goes out by itself
+    7 days before the event."""
+    DRAFT, SENT, APPROVED, DECLINED = "draft", "sent", "approved", "declined"
+    STATUSES = [(DRAFT, "Draft (not sent)"), (SENT, "Sent - waiting for them"), (APPROVED, "Approved"),
+                (DECLINED, "Not going ahead")]
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    catering = models.ForeignKey(CateringRequest, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="quotes")
+    name = models.CharField("customer name", max_length=100)
+    email = models.EmailField("customer email")
+    phone = models.CharField(max_length=30, blank=True)
+    event_type = models.CharField(max_length=60, help_text="e.g. Rehearsal dinner")
+    event_date = models.DateField()
+    start_time = models.TimeField("serving starts")
+    venue = models.CharField("place name", max_length=120, blank=True)
+    address = models.CharField(max_length=200, blank=True)
+    style = models.CharField(max_length=10, choices=[("truck", "Food Truck Style"), ("buffet", "Buffet Style")],
+                             default="truck")
+    guests = models.PositiveIntegerField(default=0)
+    addons = models.JSONField(default=list, blank=True)
+    extra_hours = models.PositiveSmallIntegerField(default=0)
+    message = models.TextField("personal note", blank=True,
+                               help_text="Shown at the top of their quote, e.g. Thanks for thinking of us...")
+    tax_pct = models.DecimalField("sales tax %", max_digits=5, decimal_places=3, default=7)
+    valid_until = models.DateField("quote good until")
+    token = models.CharField(max_length=40, unique=True, default=new_token)
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tax = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    deposit = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_name = models.CharField("approved by (typed name)", max_length=100, blank=True)
+    deposit_request = models.OneToOneField("PaymentRequest", null=True, blank=True, on_delete=models.SET_NULL,
+                                           related_name="deposit_for")
+    balance_request = models.OneToOneField("PaymentRequest", null=True, blank=True, on_delete=models.SET_NULL,
+                                           related_name="balance_for")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created"]
+        verbose_name = "catering quote"
+
+    def __str__(self):
+        return f"{self.number} - {self.name}, {self.event_type} {self.event_date:%b %-d, %Y}"
+
+    @property
+    def number(self):
+        return f"Q{1000 + self.pk}" if self.pk else "Q(new)"
+
+    @property
+    def balance(self):
+        return self.total - self.deposit
+
+    @property
+    def balance_due(self):
+        from datetime import timedelta
+        from .pricing import BALANCE_DAYS
+        return self.event_date - timedelta(days=BALANCE_DAYS)
+
+    @property
+    def style_name(self):
+        return dict(self._meta.get_field("style").choices).get(self.style, self.style)
+
+    @property
+    def service_hours(self):
+        return (2 if self.style == "truck" else 3) + (self.extra_hours or 0)
+
+    @property
+    def expired(self):
+        from django.utils import timezone
+        return self.status == self.SENT and self.valid_until < timezone.localdate()
+
+    @property
+    def deposit_paid(self):
+        return bool(self.deposit_request_id and self.deposit_request.status == "paid")
+
+    def recalc(self, save=True):
+        from .pricing import DEPOSIT_PCT, money
+        lines = list(self.lines.all()) if self.pk else []
+        self.subtotal = money(sum((l.amount for l in lines), Decimal("0")))
+        self.tax = money(self.subtotal * self.tax_pct / 100)
+        self.total = self.subtotal + self.tax
+        self.deposit = money(self.total * DEPOSIT_PCT)
+        if save:
+            self.save(update_fields=["subtotal", "tax", "total", "deposit"])
+
+
+def _usd(x):
+    x = Decimal(x)
+    return f"-${-x:,.2f}" if x < 0 else f"${x:,.2f}"
+
+
+class QuoteLine(models.Model):
+    quote = models.ForeignKey(CateringQuote, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=200)
+    qty = models.DecimalField(max_digits=8, decimal_places=2, default=1)
+    unit_price = models.DecimalField("price each", max_digits=9, decimal_places=2,
+                                     help_text="Negative for a discount.")
+    sort = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort", "pk"]
+        verbose_name = "line"
+
+    @property
+    def amount(self):
+        from .pricing import money
+        return money(self.qty * self.unit_price)
+
+    @property
+    def amount_usd(self):
+        return _usd(self.amount)
+
+    @property
+    def unit_usd(self):
+        return _usd(self.unit_price)

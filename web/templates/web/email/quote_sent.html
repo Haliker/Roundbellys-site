@@ -1,0 +1,16 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Hi {{ q.name }},</p>
+{% if q.message %}<p>{{ q.message|linebreaksbr }}</p>{% endif %}
+<p>Here's your quote <strong>{{ q.number }}</strong> for your {{ q.event_type|lower }} on <strong>{{ q.event_date|date:"l, F j, Y" }}</strong>.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:12px 0;border-top:2px solid #1b1714;border-bottom:2px solid #1b1714;font-family:Arial,sans-serif;font-size:15px;">
+<tr><td style="padding:6px 0;">{{ q.guests }} guests, {{ q.style_name }}</td><td></td></tr>
+<tr><td style="padding:6px 0;font-weight:bold;">Total (tax included)</td><td align="right" style="padding:6px 0;font-weight:bold;">${{ q.total|floatformat:"2g" }}</td></tr>
+<tr><td style="padding:6px 0;">Deposit to hold your date</td><td align="right" style="padding:6px 0;">${{ q.deposit|floatformat:"2g" }}</td></tr>
+<tr><td style="padding:6px 0;">Balance due {{ q.balance_due|date:"F j" }}</td><td align="right" style="padding:6px 0;">${{ q.balance|floatformat:"2g" }}</td></tr>
+</table>
+{% include "web/email/_button.html" with href=link label="See and approve your quote" %}
+<p style="font-family:Arial,sans-serif;font-size:14px;margin-top:0;">Good until {{ q.valid_until|date:"F j" }}. Approving takes you straight to paying the deposit, by card or check.</p>
+<p>Questions or changes? Just reply, or call {{ site.phone }}.</p>
+<p>Adam<br>Roundbelly's Pizza</p>
+{% endblock %}

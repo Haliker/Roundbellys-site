@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django import forms
+from django.utils.safestring import mark_safe
 from django.contrib import admin, messages
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -10,7 +11,7 @@ from django.utils.html import format_html
 from . import pictures
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
                      SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout, Picture, WholesaleCustomer, WholesaleOrder,
-                     WholesaleOrderLine, WholesalePrice)
+                     WholesaleOrderLine, WholesalePrice, CateringQuote, QuoteLine)
 
 
 class UpcomingFilter(admin.SimpleListFilter):
@@ -120,6 +121,17 @@ def book_dates(modeladmin, request, queryset):
     messages.success(request, f"{made} date(s) booked. They now show as taken on the quote form.")
 
 
+@admin.action(description="Make a quote")
+def make_quote(modeladmin, request, queryset):
+    from . import quotes
+    made = [quotes.from_request(r) for r in queryset]
+    if len(made) == 1:
+        messages.info(request, "Here's the quote, filled in from their request and your price rules. Change anything, "
+                               "then click \"Save and email the quote\".")
+        return redirect("admin:web_cateringquote_change", made[0].pk)
+    messages.success(request, f"{len(made)} quotes made. Open each one under Catering quotes to check and email it.")
+
+
 @admin.action(description="Make a deposit pay link (25%% of the estimate)")
 def make_deposit_link(modeladmin, request, queryset):
     made = None
@@ -158,7 +170,7 @@ class CateringRequestAdmin(admin.ModelAdmin):
     list_filter = ["status", "style", "wants_tasting", "event_type"]
     search_fields = ["name", "email", "phone", "address", "venue", "message"]
     date_hierarchy = "event_date"
-    actions = [book_dates, make_deposit_link]
+    actions = [make_quote, book_dates, make_deposit_link]
     readonly_fields = ["created", "est_total", "est_deposit", "minimum_applied", "date_was_booked", "addon_list", "synced_at"]
     fieldsets = [
         ("Status", {"fields": ["status", "office_notes"]}),
@@ -530,3 +542,165 @@ class WholesaleOrderAdmin(admin.ModelAdmin):
         o.pizzas = sum(l.qty for l in lines)
         o.total = sum((l.unit_price * l.qty for l in lines), 0)
         o.save(update_fields=["pizzas", "total"])
+
+
+
+# ---------------------------------------------------------------- catering quotes
+class QuoteLineInline(admin.TabularInline):
+    model = QuoteLine
+    extra = 1
+    fields = ["description", "qty", "unit_price", "line_amount", "sort"]
+    readonly_fields = ["line_amount"]
+
+    @admin.display(description="amount")
+    def line_amount(self, obj):
+        return f"${obj.amount:,.2f}" if obj and obj.pk else ""
+
+    def _locked(self, obj):
+        return obj is not None and obj.status == CateringQuote.APPROVED
+
+    def has_add_permission(self, request, obj=None):
+        return not self._locked(obj)
+
+    def has_change_permission(self, request, obj=None):
+        return not self._locked(obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._locked(obj)
+
+
+class QuoteForm(forms.ModelForm):
+    ADDON_CHOICES = [("breadsticks", "Breadsticks"), ("salad", "Salad bar"), ("donuts", "Mini donuts"),
+                     ("cheesecake", "Cheesecake bar")]
+    addons = forms.MultipleChoiceField(choices=ADDON_CHOICES, required=False, widget=forms.CheckboxSelectMultiple,
+                                       label="add-ons")
+    rebuild = forms.BooleanField(required=False, label="Rebuild the price lines",
+                                 help_text="Tick after changing the style, guests, add-ons or extra hours to redo the "
+                                           "lines from your price rules (your own lines are replaced).")
+
+    class Meta:
+        model = CateringQuote
+        fields = "__all__"
+
+
+@admin.action(description="Deposit paid by check (books the date)")
+def quote_deposit_check(modeladmin, request, queryset):
+    from . import quotes
+    for q in queryset:
+        if quotes.deposit_paid_by_check(q):
+            messages.success(request, f"{q.number}: deposit marked paid and {q.event_date:%b %-d} booked.")
+        else:
+            messages.warning(request, f"{q.number}: no unpaid deposit (it has to be approved first, or it's already paid).")
+
+
+@admin.action(description="Send the balance pay link now")
+def quote_balance_now(modeladmin, request, queryset):
+    from . import emails, quotes
+    for q in queryset:
+        pr = quotes.send_balance(q, emails.base_url(request))
+        if pr:
+            messages.success(request, f"{q.number}: balance link (${pr.amount:,.2f}) emailed to {q.email}.")
+        else:
+            messages.warning(request, f"{q.number}: the deposit has to be paid first.")
+
+
+@admin.action(description="Mark not going ahead")
+def quote_declined(modeladmin, request, queryset):
+    n = queryset.exclude(status=CateringQuote.APPROVED).update(status=CateringQuote.DECLINED)
+    messages.success(request, f"{n} quote(s) closed.")
+
+
+@admin.register(CateringQuote)
+class CateringQuoteAdmin(admin.ModelAdmin):
+    form = QuoteForm
+    list_display = ["number", "name", "event_type", "event_date", "total", "status", "sent_at", "money"]
+    list_filter = ["status"]
+    search_fields = ["name", "email", "event_type"]
+    date_hierarchy = "event_date"
+    inlines = [QuoteLineInline]
+    actions = [quote_deposit_check, quote_balance_now, quote_declined]
+    change_form_template = "admin/web/cateringquote/change_form.html"
+    readonly_fields = ["totals", "customer_link", "sent_at", "approved_at", "approved_name", "money", "catering"]
+    fieldsets = [
+        ("Customer", {"fields": ["status", "name", "email", "phone", "catering"]}),
+        ("Event", {"fields": ["event_type", ("event_date", "start_time"), "venue", "address"]}),
+        ("Price", {"fields": ["style", "guests", "addons", "extra_hours", "rebuild", "tax_pct", "valid_until",
+                              "totals"]}),
+        ("What they see", {"fields": ["message", "customer_link", "sent_at", "approved_at", "approved_name", "money"]}),
+    ]
+
+    @admin.display(description="number", ordering="pk")
+    def number(self, obj):
+        return obj.number
+
+    @admin.display(description="totals")
+    def totals(self, obj):
+        if not obj or not obj.pk:
+            return "Save to see the totals."
+        return format_html("Subtotal ${} + tax ${} = <strong>${}</strong><br>Deposit ${} &middot; balance ${} due {}",
+                           f"{obj.subtotal:,.2f}", f"{obj.tax:,.2f}", f"{obj.total:,.2f}", f"{obj.deposit:,.2f}",
+                           f"{obj.balance:,.2f}", obj.balance_due.strftime("%b %-d"))
+
+    @admin.display(description="customer's quote page")
+    def customer_link(self, obj):
+        if not obj or not obj.pk:
+            return "Save first."
+        return format_html('<a href="{0}" target="_blank">{0}</a>', reverse("web:quote", args=[obj.token]))
+
+    @admin.display(description="payments")
+    def money(self, obj):
+        if not obj or not obj.pk:
+            return ""
+        bits = []
+        for label, pr in (("Deposit", obj.deposit_request), ("Balance", obj.balance_request)):
+            if pr:
+                bits.append(format_html('{} <a href="{}">${}</a>: {}', label,
+                                        reverse("admin:web_paymentrequest_change", args=[pr.pk]),
+                                        f"{pr.amount:,.2f}", pr.get_status_display()))
+        return format_html_join_br(bits) or "Nothing yet"
+
+    def get_changeform_initial_data(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        site = SiteSettings.get()
+        return {"tax_pct": site.catering_tax_pct,
+                "valid_until": timezone.localdate() + timedelta(days=site.quote_valid_days)}
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        q = form.instance
+        if form.cleaned_data.get("rebuild") or (not change and not q.lines.exists()):
+            from . import quotes
+            quotes.rebuild_lines(q)
+        else:
+            q.recalc()
+
+    def response_change(self, request, obj):
+        if "_email" in request.POST:
+            return self._email(request, obj)
+        return super().response_change(request, obj)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        if "_email" in request.POST:
+            return self._email(request, obj)
+        return super().response_add(request, obj, post_url_continue)
+
+    def _email(self, request, obj):
+        from . import emails, quotes
+        obj.refresh_from_db()
+        if obj.status in (CateringQuote.APPROVED, CateringQuote.DECLINED):
+            messages.error(request, "This quote is already approved or closed, so it wasn't emailed.")
+        elif not obj.lines.exists() or obj.total <= 0:
+            messages.error(request, "Add at least one price line before emailing the quote.")
+        else:
+            e = quotes.send(obj, emails.base_url(request))
+            if e.status == EmailLog.SENT:
+                messages.success(request, f"Quote {obj.number} emailed to {obj.email}.")
+            else:
+                messages.error(request, f"The email to {obj.email} failed: {e.error}")
+        return redirect("admin:web_cateringquote_change", obj.pk)
+
+
+def format_html_join_br(bits):
+    from django.utils.html import format_html_join
+    return format_html_join(mark_safe("<br>"), "{}", ((b,) for b in bits))

@@ -823,3 +823,144 @@ class WholesaleTest(TestCase):
         # posted prices are ignored; only quantities count
         self.client.post(reverse("web:ws_order"), {"q_cheese_10": "12", "price_cheese_10": "0.01", "payment": "delivery"})
         self.assertEqual(WholesaleOrder.objects.get().total, D("60"))
+
+
+@override_settings(SQUARE_ACCESS_TOKEN="tok", SQUARE_LOCATION_ID="LOC1", SQUARE_CARD_FEE_PCT="3")
+class QuoteTest(TestCase):
+    def setUp(self):
+        from unittest import mock
+        from django.contrib.auth.models import User
+        from .models import CateringRequest
+        self.fake = FakeSquare()
+        p = mock.patch("web.square.api", self.fake)
+        p.start()
+        self.addCleanup(p.stop)
+        self.office = User.objects.create_superuser("office", "o@example.com", "pw")
+        self.day = timezone.localdate() + timedelta(days=60)
+        self.cr = CateringRequest.objects.create(
+            name="Jordan Lee", email="jordan@example.com", phone="574-555-0177", event_type="Rehearsal dinner",
+            event_date=self.day, start_time=time(18, 0), venue="Lee Farm", address="5 Barn Rd, Granger", style="buffet",
+            guests=60, addons=["salad"], extra_hours=1, had_pizza="yes", venue_ok="yes",
+            est_total=D("1820"), est_deposit=D("455"))
+
+    def _make_quote(self):
+        from .models import CateringQuote
+        self.client.force_login(self.office)
+        r = self.client.post(reverse("admin:web_cateringrequest_changelist"),
+                             {"action": "make_quote", "_selected_action": [self.cr.pk]})
+        q = CateringQuote.objects.get()
+        self.assertRedirects(r, reverse("admin:web_cateringquote_change", args=[q.pk]))
+        return q
+
+    def test_quote_lines_come_from_the_price_rules(self):
+        q = self._make_quote()
+        got = [(l.description, l.qty, l.unit_price) for l in q.lines.all()]
+        self.assertEqual(got, [("Buffet Style pizza (3-hour service)", D("60"), D("20")),
+                               ("Salad bar", D("60"), D("7")),
+                               ("Event minimum (Buffet Style, $2,000)", D("1"), D("380")),
+                               ("Extra service time (per hour)", D("1"), D("200"))])
+        self.assertEqual((q.subtotal, q.tax, q.total, q.deposit), (D("2200.00"), D("154.00"), D("2354.00"), D("588.50")))
+        self.assertEqual(q.balance_due, self.day - timedelta(days=7))
+
+    def test_email_approve_pay_deposit_books_date_then_balance(self):
+        from .models import Booking, CateringQuote, CateringRequest, PaymentRequest
+        from . import quotes
+        q = self._make_quote()
+        page = reverse("web:quote", args=[q.token])
+        self.client.logout()
+        self.assertEqual(self.client.get(page).status_code, 404)            # drafts aren't shown
+        self.client.force_login(self.office)
+        # office adds a discount line and emails it
+        url = reverse("admin:web_cateringquote_change", args=[q.pk])
+        form = self.client.get(url).context["adminform"].form
+        data = {k: v for k, v in form.initial.items() if v is not None and k not in ("addons", "rebuild")}
+        data.update({"status": "draft", "event_date": self.day.isoformat(), "start_time": "18:00", "addons": ["salad"],
+                     "valid_until": (timezone.localdate() + timedelta(days=14)).isoformat(), "_email": "1",
+                     "message": "Thanks for thinking of us!", "catering": ""})
+        lines = list(q.lines.all())
+        data.update({"lines-TOTAL_FORMS": str(len(lines) + 1), "lines-INITIAL_FORMS": str(len(lines)),
+                     "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000"})
+        for i, l in enumerate(lines):
+            data.update({f"lines-{i}-id": l.pk, f"lines-{i}-quote": q.pk, f"lines-{i}-description": l.description,
+                         f"lines-{i}-qty": str(l.qty), f"lines-{i}-unit_price": str(l.unit_price), f"lines-{i}-sort": i})
+        n = len(lines)
+        data.update({f"lines-{n}-quote": q.pk, f"lines-{n}-description": "Friends & family discount",
+                     f"lines-{n}-qty": "1", f"lines-{n}-unit_price": "-200", f"lines-{n}-sort": "9"})
+        r = self.client.post(url, data)
+        self.assertRedirects(r, url)
+        q.refresh_from_db()
+        self.assertEqual((q.status, q.subtotal, q.total), ("sent", D("2000.00"), D("2140.00")))
+        m = mail.outbox[-1]
+        self.assertEqual(m.to, ["jordan@example.com"])
+        self.assertIn(page, m.body)
+        self.assertIn("Thanks for thinking of us!", m.body)
+        self.cr.refresh_from_db()
+        self.assertEqual(self.cr.status, CateringRequest.QUOTED)
+        # customer approves -> straight to the deposit pay page
+        self.client.logout()
+        self.assertContains(self.client.get(page), "Approve and pay deposit")
+        r = self.client.post(page, {"typed_name": "Jordan Lee"})               # forgot the tick box
+        self.assertContains(r, "tick the box")
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post(page, {"typed_name": "Jordan Lee", "agree": "on"})
+        q.refresh_from_db()
+        pr = q.deposit_request
+        self.assertRedirects(r, reverse("web:pay", args=[pr.token]))
+        self.assertEqual((q.status, pr.amount, pr.catering_id), ("approved", D("535.00"), self.cr.pk))
+        self.assertIn("approved", mail.outbox[-1].subject)                      # office alert
+        self.assertEqual(Booking.objects.count(), 0)                            # not booked until the deposit is paid
+        # pays the deposit by card (3% fee on top)
+        self.client.post(reverse("web:pay", args=[pr.token]))
+        co = pr.checkouts.get()
+        self.assertEqual(co.amount + co.fee, D("551.05"))
+        self.fake.pay(co.square_order_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.get(reverse("web:pay_done", args=[pr.token, co.token]))
+        b = Booking.objects.get()
+        self.assertEqual((b.kind, b.date, b.from_request_id), ("private", self.day, self.cr.pk))
+        self.cr.refresh_from_db()
+        self.assertEqual(self.cr.status, CateringRequest.BOOKED)
+        self.assertContains(self.client.get(page), "is booked")
+        # balance goes out by itself only once it's due
+        self.assertEqual(quotes.send_due_balances("https://roundbellyspizza.com"), 0)
+        CateringQuote.objects.filter(pk=q.pk).update(event_date=timezone.localdate() + timedelta(days=7))
+        mail.outbox.clear()
+        self.assertEqual(quotes.send_due_balances("https://roundbellyspizza.com"), 1)
+        q.refresh_from_db()
+        self.assertEqual(q.balance_request.amount, D("1605.00"))               # total - deposit (fee not counted)
+        self.assertEqual(mail.outbox[0].to, ["jordan@example.com"])
+        self.assertIn("Balance for your rehearsal dinner", mail.outbox[0].body)
+        self.assertEqual(quotes.send_due_balances("https://roundbellyspizza.com"), 0)   # never twice
+
+    def test_deposit_by_check_and_expired_quote(self):
+        from .models import Booking, CateringQuote
+        from . import quotes
+        q = self._make_quote()
+        CateringQuote.objects.filter(pk=q.pk).update(status="sent", valid_until=timezone.localdate() - timedelta(days=1))
+        self.client.logout()
+        page = reverse("web:quote", args=[q.token])
+        self.assertContains(self.client.get(page), "expired")
+        self.client.post(page, {"typed_name": "Jordan", "agree": "on"})
+        q.refresh_from_db()
+        self.assertEqual(q.status, "sent")
+        CateringQuote.objects.filter(pk=q.pk).update(valid_until=timezone.localdate() + timedelta(days=3))
+        self.client.post(page, {"typed_name": "Jordan", "agree": "on"})
+        q.refresh_from_db()
+        self.client.force_login(self.office)
+        self.client.post(reverse("admin:web_cateringquote_changelist"),
+                         {"action": "quote_deposit_check", "_selected_action": [q.pk]})
+        q.refresh_from_db()
+        self.assertTrue(q.deposit_paid)
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_office_can_write_a_quote_from_scratch(self):
+        from .models import CateringQuote
+        self.client.force_login(self.office)
+        r = self.client.post(reverse("admin:web_cateringquote_add"), {
+            "status": "draft", "name": "Phone Caller", "email": "caller@example.com", "event_type": "Birthday",
+            "event_date": self.day.isoformat(), "start_time": "12:00", "style": "truck", "guests": "120",
+            "extra_hours": "0", "tax_pct": "6", "valid_until": (timezone.localdate() + timedelta(days=14)).isoformat(),
+            "lines-TOTAL_FORMS": "0", "lines-INITIAL_FORMS": "0", "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000"})
+        self.assertEqual(r.status_code, 302)
+        q = CateringQuote.objects.get()
+        self.assertEqual((q.subtotal, q.tax, q.total), (D("1800.00"), D("108.00"), D("1908.00")))  # 120 x $15, 6% MI tax
