@@ -29,6 +29,34 @@ PARENTS = ["Sullivan", "Lopez", "Price", "Kim", "Davis", "Reyes", "Miller", "Tho
 DEMO_JOIN = "DEMO"
 
 
+def demo_logo():
+    """A made-up team logo for the demo (purple shield, gold R) - drawn here, never a real team's."""
+    import io
+    from pathlib import Path
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image, ImageDraw, ImageFont
+    w, h = 600, 640
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    shield = [(40, 40), (560, 40), (560, 330), (300, 600), (40, 330)]
+    d.polygon(shield, fill=(253, 185, 39, 255))
+    inner = [(80, 80), (520, 80), (520, 315), (300, 545), (80, 315)]
+    d.polygon(inner, fill=(75, 46, 131, 255))
+    font_path = Path(__file__).resolve().parents[2] / "flyer_fonts" / "ArchivoBlack-Regular.ttf"
+    font = ImageFont.truetype(str(font_path), 300)
+    box = d.textbbox((0, 0), "R", font=font)
+    d.text(((w - (box[2] - box[0])) / 2 - box[0], 120 - box[1]), "R", font=font, fill=(253, 185, 39, 255))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return SimpleUploadedFile("raptors.png", buf.getvalue(), content_type="image/png")
+
+
+def add_logo(f):
+    from web import pictures
+    if not f.logo_id:
+        pictures.replace(f, "logo", demo_logo(), "logo")
+
+
 class Command(BaseCommand):
     help = "Make the demo fundraiser (fake group, sellers and orders)."
 
@@ -40,6 +68,7 @@ class Command(BaseCommand):
         old = Fundraiser.objects.filter(is_demo=True)
         if old.exists() and not opts["reset"]:
             f = old.first()
+            add_logo(f)
             self.stdout.write(f"Demo already there: /group/{f.token}/  (use --reset for a fresh one)")
             return
         for f in old:
@@ -54,6 +83,7 @@ class Command(BaseCommand):
             pickup_date=today + timedelta(days=19), pickup_time="3:30 - 6:00 PM", pickup_place="Riverbend Middle School gym lobby",
             delivery_address="123 Demo Lane, South Bend, IN", party_goal=300, color1="#4b2e83", color2="#fdb927",
             join_code=DEMO_JOIN, is_demo=True)
+        add_logo(f)
         flavors = [fl["slug"] for fl in content.FLAVORS]
         weights = [16, 22, 12, 12, 9, 10, 9]  # pepperoni + cheese sell most
         n_orders = 0
