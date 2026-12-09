@@ -615,6 +615,11 @@ class CateringQuote(models.Model):
     sent_at = models.DateTimeField(null=True, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_name = models.CharField("approved by (typed name)", max_length=100, blank=True)
+    crew_notes = models.TextField("crew notes", blank=True,
+                                  help_text="Office and crew only - never shown to the customer. Parking, who to ask for, "
+                                            "allergies, timing...")
+    show_details = models.BooleanField("show event details on their quote", default=True,
+                                       help_text="Lets the customer check napkin colors etc. Crew notes are never shown.")
     deposit_request = models.OneToOneField("PaymentRequest", null=True, blank=True, on_delete=models.SET_NULL,
                                            related_name="deposit_for")
     balance_request = models.OneToOneField("PaymentRequest", null=True, blank=True, on_delete=models.SET_NULL,
@@ -699,3 +704,18 @@ class QuoteLine(models.Model):
     @property
     def unit_usd(self):
         return _usd(self.unit_price)
+
+
+class QuoteDetail(models.Model):
+    """One event detail for the crew: Napkins = Navy, Donut sprinkles = Rainbow..."""
+    quote = models.ForeignKey(CateringQuote, on_delete=models.CASCADE, related_name="details")
+    label = models.CharField(max_length=80)
+    value = models.CharField(max_length=300, blank=True)
+    sort = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort", "pk"]
+        verbose_name = "event detail"
+
+    def __str__(self):
+        return f"{self.label}: {self.value}"

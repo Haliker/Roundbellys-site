@@ -17,7 +17,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import pricing
-from .models import Booking, CateringQuote, CateringRequest, PaymentRequest, QuoteLine, SiteSettings
+from .models import Booking, CateringQuote, CateringRequest, PaymentRequest, QuoteDetail, QuoteLine, SiteSettings
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +44,26 @@ def rebuild_lines(q):
     q.recalc()
 
 
+STANDARD_DETAILS = ["Napkin color", "Plate color", "Plasticware color"]
+ADDON_DETAILS = {"donuts": ["Donut sprinkles / toppings"], "cheesecake": ["Cheesecake toppings"],
+                 "salad": ["Salad dressings"], "breadsticks": ["Breadstick sauces"]}
+
+
+def default_details(q):
+    """Blank rows to fill in, matched to what they ordered. Only adds labels the quote doesn't have yet."""
+    labels = []
+    if q.style == "buffet":
+        labels.append("Pizza choices (5)")
+    labels += STANDARD_DETAILS
+    for k in q.addons or []:
+        labels += ADDON_DETAILS.get(k, [])
+    labels.append("Day-of contact (name + phone)")
+    have = {d.label.lower() for d in q.details.all()}
+    start = q.details.count()
+    for i, lab in enumerate(l for l in labels if l.lower() not in have):
+        QuoteDetail.objects.create(quote=q, label=lab, sort=start + i)
+
+
 def from_request(cr):
     site = SiteSettings.get()
     q = CateringQuote.objects.create(
@@ -53,6 +73,7 @@ def from_request(cr):
         extra_hours=cr.extra_hours, tax_pct=site.catering_tax_pct,
         valid_until=timezone.localdate() + timedelta(days=site.quote_valid_days))
     rebuild_lines(q)
+    default_details(q)
     return q
 
 

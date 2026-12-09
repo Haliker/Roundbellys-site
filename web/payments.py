@@ -83,4 +83,5 @@ def quote_page(request, token):
         return redirect("web:pay", token=q.deposit_request.token)
     return render(request, "web/quote.html", {
         "q": q, "lines": q.lines.all(), "form": form, "can_approve": quotes.can_approve(q),
+        "details": [d for d in q.details.all() if d.value.strip()],
         "card_pct": pricing.CARD_FEE_PCT, "extra_hour": pricing.EXTRA_HOUR})

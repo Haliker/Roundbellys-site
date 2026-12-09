@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event sheet {{ q.number }} - {{ q.name }}</title>
+<style>
+  @page { size: letter; margin: 0.5in; }
+  body { font: 15px/1.45 Georgia, "Bitter", serif; color: #1b1714; margin: 0; padding: 24px; max-width: 760px; }
+  h1 { font: 900 26px/1.1 "Arial Black", Arial, sans-serif; margin: 0 0 4px; color: #a3281c; }
+  h2 { font: 900 15px/1.2 "Arial Black", Arial, sans-serif; margin: 22px 0 6px; border-bottom: 2px solid #1b1714; padding-bottom: 3px; }
+  .sub { margin: 0 0 14px; font-size: 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid #ddd2c4; }
+  th { width: 34%; font-weight: 700; }
+  .num { text-align: right; width: 70px; }
+  .blank { border-bottom: 1px solid #1b1714; display: inline-block; min-width: 200px; height: 1em; }
+  .notes { white-space: pre-wrap; border: 2px solid #1b1714; border-radius: 6px; padding: 10px 12px; min-height: 60px; }
+  .bar { display: flex; gap: 12px; margin-bottom: 18px; font: 14px Arial, sans-serif; }
+  .bar button, .bar a { font: inherit; padding: 8px 14px; border: 2px solid #1b1714; border-radius: 6px; background: #f6b400; color: #1b1714; text-decoration: none; cursor: pointer; }
+  .paid { color: #2e7d3a; font-weight: 700; } .due { color: #a3281c; font-weight: 700; }
+  @media print { .bar { display: none; } body { padding: 0; } }
+</style>
+</head>
+<body>
+<div class="bar"><button type="button" onclick="window.print()">Print</button><a href="{% url 'admin:web_cateringquote_change' q.pk %}">Back to the quote</a></div>
+<h1>{{ q.event_type }} - {{ q.name }}</h1>
+<p class="sub"><strong>{{ q.event_date|date:"l, F j, Y" }}</strong> &middot; serving {{ q.start_time|time:"g:i A" }} for {{ q.service_hours }} hours &middot; {{ q.guests }} guests, {{ q.style_name }} &middot; {{ q.number }}</p>
+
+<h2>Where and who</h2>
+<table>
+  <tr><th>Place</th><td>{% if q.venue %}{{ q.venue }}<br>{% endif %}{{ q.address|default:"-" }}</td></tr>
+  <tr><th>Customer</th><td>{{ q.name }}{% if q.phone %} &middot; {{ q.phone }}{% endif %}<br>{{ q.email }}</td></tr>
+  <tr><th>Payments</th><td>
+    Total ${{ q.total|floatformat:"2g" }} &middot;
+    {% if q.deposit_request %}Deposit {% if q.deposit_request.status == "paid" %}<span class="paid">paid</span>{% else %}<span class="due">not paid</span>{% endif %}{% else %}<span class="due">Not approved yet</span>{% endif %}
+    {% if q.balance_request %} &middot; Balance {% if q.balance_request.status == "paid" %}<span class="paid">paid</span>{% else %}<span class="due">${{ q.balance_request.amount|floatformat:"2g" }} due</span>{% endif %}{% endif %}
+  </td></tr>
+</table>
+
+<h2>Menu</h2>
+<table>
+  {% for l in lines %}{% if l.unit_price > 0 and "Event minimum" not in l.description %}<tr><td>{{ l.description }}</td><td class="num">{{ l.qty|floatformat:"-2" }}</td></tr>{% endif %}{% endfor %}
+</table>
+
+<h2>Event details</h2>
+<table>
+  {% for d in details %}<tr><th>{{ d.label }}</th><td>{% if d.value %}{{ d.value }}{% else %}<span class="blank"></span>{% endif %}</td></tr>
+  {% empty %}<tr><td>No details yet.</td></tr>{% endfor %}
+</table>
+
+<h2>Crew notes</h2>
+<div class="notes">{{ q.crew_notes|default:" " }}</div>
+</body>
+</html>

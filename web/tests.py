@@ -880,6 +880,12 @@ class QuoteTest(TestCase):
         lines = list(q.lines.all())
         data.update({"lines-TOTAL_FORMS": str(len(lines) + 1), "lines-INITIAL_FORMS": str(len(lines)),
                      "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000"})
+        dets = list(q.details.all())
+        data.update({"details-TOTAL_FORMS": str(len(dets)), "details-INITIAL_FORMS": str(len(dets)),
+                     "details-MIN_NUM_FORMS": "0", "details-MAX_NUM_FORMS": "1000"})
+        for i, d in enumerate(dets):
+            data.update({f"details-{i}-id": d.pk, f"details-{i}-quote": q.pk, f"details-{i}-label": d.label,
+                         f"details-{i}-value": "Navy" if d.label == "Napkin color" else "", f"details-{i}-sort": i})
         for i, l in enumerate(lines):
             data.update({f"lines-{i}-id": l.pk, f"lines-{i}-quote": q.pk, f"lines-{i}-description": l.description,
                          f"lines-{i}-qty": str(l.qty), f"lines-{i}-unit_price": str(l.unit_price), f"lines-{i}-sort": i})
@@ -960,7 +966,34 @@ class QuoteTest(TestCase):
             "status": "draft", "name": "Phone Caller", "email": "caller@example.com", "event_type": "Birthday",
             "event_date": self.day.isoformat(), "start_time": "12:00", "style": "truck", "guests": "120",
             "extra_hours": "0", "tax_pct": "6", "valid_until": (timezone.localdate() + timedelta(days=14)).isoformat(),
-            "lines-TOTAL_FORMS": "0", "lines-INITIAL_FORMS": "0", "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000"})
+            "lines-TOTAL_FORMS": "0", "lines-INITIAL_FORMS": "0", "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000",
+            "details-TOTAL_FORMS": "0", "details-INITIAL_FORMS": "0", "details-MIN_NUM_FORMS": "0",
+            "details-MAX_NUM_FORMS": "1000"})
         self.assertEqual(r.status_code, 302)
         q = CateringQuote.objects.get()
+        self.assertIn("Napkin color", [d.label for d in q.details.all()])   # standard rows added for hand-made quotes
         self.assertEqual((q.subtotal, q.tax, q.total), (D("1800.00"), D("108.00"), D("1908.00")))  # 120 x $15, 6% MI tax
+
+
+    def test_event_details_rows_sheet_and_customer_view(self):
+        from .models import CateringQuote, QuoteDetail
+        q = self._make_quote()
+        labels = [d.label for d in q.details.all()]
+        self.assertEqual(labels, ["Pizza choices (5)", "Napkin color", "Plate color", "Plasticware color",
+                                  "Salad dressings", "Day-of contact (name + phone)"])   # buffet + salad bar
+        QuoteDetail.objects.filter(quote=q, label="Napkin color").update(value="Navy")
+        QuoteDetail.objects.create(quote=q, label="Donut sprinkles", value="Gold and white", sort=20)
+        CateringQuote.objects.filter(pk=q.pk).update(crew_notes="Park by the red barn. Nut allergy at table 3.",
+                                                     status="sent")
+        sheet = self.client.get(reverse("admin:web_cateringquote_sheet", args=[q.pk]))
+        for text in ["Navy", "Gold and white", "Park by the red barn", "Lee Farm", "Not approved yet"]:
+            self.assertContains(sheet, text)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("admin:web_cateringquote_sheet", args=[q.pk])).status_code, 302)
+        page = self.client.get(reverse("web:quote", args=[q.token]))
+        self.assertContains(page, "Your event details")
+        self.assertContains(page, "Gold and white")
+        self.assertNotContains(page, "red barn")               # crew notes never shown to the customer
+        self.assertNotContains(page, "Plate color")            # empty rows are left off
+        CateringQuote.objects.filter(pk=q.pk).update(show_details=False)
+        self.assertNotContains(self.client.get(reverse("web:quote", args=[q.token])), "Your event details")

@@ -76,7 +76,13 @@ photo NOT used until Adam confirms the parents' OK.
    (`quotes.on_payment` called from square._record). Balance (total - deposit amount) pay link emailed by
    `send_due_balances` from 7 days before the event: `DailyKick` middleware (first visit of the day per worker,
    background thread; off in tests), `manage.py send_balance_links`, or quote action "Send the balance pay link now".
-   Approved quotes' lines are locked. Still to do: calendar, reminders, Google Calendar sync of public events.
+   Approved quotes' lines are locked. Event details (Dec 9 2026): `QuoteDetail` rows (label / value, always
+   editable) - `quotes.default_details` adds blank rows when a quote is made (Pizza choices (5) for buffet, Napkin /
+   Plate / Plasticware color, one per add-on e.g. Donut sprinkles / toppings, Day-of contact); `crew_notes` (never
+   shown to the customer); `show_details` (filled rows show on their quote page as "Your event details"). Printable
+   crew event sheet: office /office/web/cateringquote/<pk>/sheet/ (button on the quote: where/who, payments status,
+   menu without prices or minimum/discount lines, details with blanks to write in, crew notes).
+   Still to do: calendar, reminders, Google Calendar sync of public events.
 3. Fundraising - FIRST VERSION BUILT (Nov 28 2026), `web/fundraise.py` + templates `web/fr/`:
    - No passwords: coordinator dashboard = private link /group/<token>/; seller page = private link /me/<token>/;
      public order page /s/<CODE>/ (5-letter code, no 0/O/1/I); family sign-up /join/<JOINCODE>/.

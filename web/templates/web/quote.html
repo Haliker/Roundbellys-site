@@ -47,6 +47,12 @@
     </tfoot>
   </table></div>
 
+  {% if q.show_details and details %}
+  <h2 class="h3 quote__details">Your event details</h2>
+  <dl class="quotefacts">{% for d in details %}<div><dt>{{ d.label }}</dt><dd>{{ d.value }}</dd></div>{% endfor %}</dl>
+  <p class="fine">Something not right? Reply to our email or call {{ site.phone }} and we'll change it.</p>
+  {% endif %}
+
   <h2 class="h3 quote__details">The details</h2>
   <ul class="ticks">
     <li>Your date is held once the deposit is paid. We email you a link for the balance {{ q.balance_due|date:"F j" }}, 7 days before your event.</li>

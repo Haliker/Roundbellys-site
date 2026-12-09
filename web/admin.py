@@ -11,7 +11,7 @@ from django.utils.html import format_html
 from . import pictures
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
                      SiteSettings, Testimonial, EmailLog, PaymentRequest, SquareCheckout, Picture, WholesaleCustomer, WholesaleOrder,
-                     WholesaleOrderLine, WholesalePrice, CateringQuote, QuoteLine)
+                     WholesaleOrderLine, WholesalePrice, CateringQuote, QuoteDetail, QuoteLine)
 
 
 class UpcomingFilter(admin.SimpleListFilter):
@@ -569,6 +569,14 @@ class QuoteLineInline(admin.TabularInline):
         return not self._locked(obj)
 
 
+class QuoteDetailInline(admin.TabularInline):
+    model = QuoteDetail
+    extra = 2
+    fields = ["label", "value", "sort"]
+    verbose_name_plural = ("event details - napkins, plates, plasticware, toppings... (always editable, "
+                           "even after they approve)")
+
+
 class QuoteForm(forms.ModelForm):
     ADDON_CHOICES = [("breadsticks", "Breadsticks"), ("salad", "Salad bar"), ("donuts", "Mini donuts"),
                      ("cheesecake", "Cheesecake bar")]
@@ -617,16 +625,37 @@ class CateringQuoteAdmin(admin.ModelAdmin):
     list_filter = ["status"]
     search_fields = ["name", "email", "event_type"]
     date_hierarchy = "event_date"
-    inlines = [QuoteLineInline]
+    inlines = [QuoteLineInline, QuoteDetailInline]
     actions = [quote_deposit_check, quote_balance_now, quote_declined]
     change_form_template = "admin/web/cateringquote/change_form.html"
-    readonly_fields = ["totals", "customer_link", "sent_at", "approved_at", "approved_name", "money", "catering"]
+    readonly_fields = ["totals", "customer_link", "sent_at", "approved_at", "approved_name", "money", "catering",
+                       "event_sheet"]
+
+    @admin.display(description="event sheet")
+    def event_sheet(self, obj):
+        if not obj or not obj.pk:
+            return "Save first."
+        return format_html('<a class="button" href="{}" target="_blank">Open the printable event sheet</a>',
+                           reverse("admin:web_cateringquote_sheet", args=[obj.pk]))
+
+    def get_urls(self):
+        from django.urls import path
+        return [path("<int:pk>/sheet/", self.admin_site.admin_view(self.sheet_view),
+                     name="web_cateringquote_sheet")] + super().get_urls()
+
+    def sheet_view(self, request, pk):
+        from django.shortcuts import get_object_or_404, render
+        q = get_object_or_404(CateringQuote.objects.select_related("deposit_request", "balance_request"), pk=pk)
+        return render(request, "admin/web/cateringquote/sheet.html", {
+            "q": q, "lines": q.lines.all(), "details": q.details.all(), "site": SiteSettings.get()})
     fieldsets = [
         ("Customer", {"fields": ["status", "name", "email", "phone", "catering"]}),
         ("Event", {"fields": ["event_type", ("event_date", "start_time"), "venue", "address"]}),
         ("Price", {"fields": ["style", "guests", "addons", "extra_hours", "rebuild", "tax_pct", "valid_until",
                               "totals"]}),
         ("What they see", {"fields": ["message", "customer_link", "sent_at", "approved_at", "approved_name", "money"]}),
+        ("Event details for the crew", {"fields": ["event_sheet", "show_details", "crew_notes"],
+                                        "description": "Fill in the detail rows at the bottom of the page."}),
     ]
 
     @admin.display(description="number", ordering="pk")
@@ -669,11 +698,13 @@ class CateringQuoteAdmin(admin.ModelAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         q = form.instance
+        from . import quotes
         if form.cleaned_data.get("rebuild") or (not change and not q.lines.exists()):
-            from . import quotes
             quotes.rebuild_lines(q)
         else:
             q.recalc()
+        if not change and not q.details.exists():
+            quotes.default_details(q)
 
     def response_change(self, request, obj):
         if "_email" in request.POST:
