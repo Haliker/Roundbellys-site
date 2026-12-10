@@ -26,10 +26,15 @@ CREAM, TAN, MUTED, SAND = HexColor("#fbf3e4"), HexColor("#ecd9b8"), HexColor("#5
 SIZE_LABEL = {"10": '10"', "12": '12"', "gf": 'Gluten-free 12"'}
 SITE = "roundbellyspizza.com"
 CLING_IN = (8, 12)  # window cling size in inches (keep it 2:3)
+CIRCLE_IN = 8       # round cling diameter, inches
+CORNER_IN = 10      # corner decal: length of each straight edge, inches
 KINDS = {
     "poster": ("Store poster", "Letter size (8.5 x 11). Print it on any printer.", "Roundbellys-poster.pdf"),
     "shelf": ("Shelf talkers", "Two 5.5 x 8.5 cards on one sheet. Print, cut on the dashed line.", "Roundbellys-shelf-talkers.pdf"),
     "cling": ("Window cling", "8 x 12 in. Send this file to a sign shop or online printer.", "Roundbellys-window-cling.pdf"),
+    "circle": ("Round window cling", "8 in circle with the Pizza Bus. Send to a sign shop.", "Roundbellys-round-cling.pdf"),
+    "corner": ("Door corner decal", "10 in triangle for the bottom corner of a door or window. Page 1 = left corner, "
+               "page 2 = right corner.", "Roundbellys-corner-decal.pdf"),
     "social": ("Social post", "Square picture for Facebook or Instagram.", "Roundbellys-social-post.jpg"),
 }
 
@@ -55,6 +60,17 @@ def make(kind, store):
     elif kind == "shelf":
         c = canvas.Canvas(buf, pagesize=landscape(letter))
         shelf(c, flavors, sizes)
+    elif kind == "circle":
+        c = canvas.Canvas(buf, pagesize=(CIRCLE_IN * 72, CIRCLE_IN * 72))
+        c.scale(CIRCLE_IN / 8, CIRCLE_IN / 8)
+        circle(c)
+    elif kind == "corner":
+        c = canvas.Canvas(buf, pagesize=(CORNER_IN * 72, CORNER_IN * 72))
+        c.scale(CORNER_IN / 10, CORNER_IN / 10)
+        corner(c, right=False)
+        c.showPage()
+        c.scale(CORNER_IN / 10, CORNER_IN / 10)
+        corner(c, right=True)
     elif kind == "cling":
         c = canvas.Canvas(buf, pagesize=(CLING_IN[0] * 72, CLING_IN[1] * 72))
         c.scale(CLING_IN[0] / 12, CLING_IN[0] / 12)   # laid out at 12 x 18 in, printed at the size below (same shape)
@@ -286,6 +302,92 @@ def cling(c, flavors, sizes):
     c.setFillColor(YELLOW); c.roundRect(W - 56 - bw, 46, bw, 58, 10, fill=1, stroke=0)
     c.setFillColor(INK); spaced(c, t, "Black", 20, W - 56 - bw + 24, 68, .08)
     arrow(c, W - 56 - 52, 75, 26, INK)
+
+
+# ---------------------------------------------------------------- round cling (drawn at 8 in)
+def arc_text(c, text, font, size, cx, cy, r, mid_deg, track=0.1, bottom=False):
+    """Text bent around a circle, centred on mid_deg (90 = top). Bottom text reads left to right, tops inward."""
+    widths = [c.stringWidth(ch, font, size) + track * size for ch in text]
+    total = sum(widths) - track * size
+    span = total / r                                   # radians
+    import math
+    a = math.radians(mid_deg) + (span / 2 if not bottom else -span / 2)
+    c.setFont(font, size)
+    for ch, w in zip(text, widths):
+        step = w / r
+        mid = a - step / 2 if not bottom else a + step / 2
+        x, y = cx + r * math.cos(mid), cy + r * math.sin(mid)
+        c.saveState(); c.translate(x, y)
+        c.rotate(math.degrees(mid) - 90 if not bottom else math.degrees(mid) + 90)
+        c.drawCentredString(0, 0, ch)
+        c.restoreState()
+        a = a - step if not bottom else a + step
+
+
+def circle(c):
+    D = 8 * 72
+    R, cx, cy = D / 2, D / 2, D / 2
+    c.setFillColor(RED); c.circle(cx, cy, R, fill=1, stroke=0)
+    c.setFillColor(YELLOW)
+    arc_text(c, "NOW CARRYING", "Black", 30, cx, cy, R - 44, 90, .12)
+    arc_text(c, "IN OUR FREEZER AISLE", "Black", 22, cx, cy, R - 40, 270, .1, bottom=True)
+    for ang in (180, 0):                                       # stars between the two lines
+        import math
+        sx, sy = cx + (R - 36) * math.cos(math.radians(ang)), cy + (R - 36) * math.sin(math.radians(ang))
+        c.circle(sx, sy, 5, fill=1, stroke=0)
+    ri = R - 66
+    c.setFillColor(SOOT); c.circle(cx, cy, ri, fill=1, stroke=0)
+    c.saveState()
+    p = c.beginPath(); p.circle(cx, cy, ri); c.clipPath(p, stroke=0, fill=0)
+    photo(c, cx - ri, cy - 6, 2 * ri, ri + 6, anchor=0.75)
+    c.setFillColor(EMBER); c.rect(cx - ri, cy - 12, 2 * ri, 8, fill=1, stroke=0)
+    c.restoreState()
+    logo(c, cx, cy - 66, 2 * ri - 70)
+    c.setFillColor(SAND); c.setFont("BodyB", 17)
+    c.drawCentredString(cx, cy - 98, "Local frozen pizza")
+    c.setFont("Body", 13); c.drawCentredString(cx, cy - 118, "Made in South Bend, Indiana")
+    c.setStrokeColor(YELLOW); c.setLineWidth(3); c.circle(cx, cy, ri, fill=0, stroke=1)
+
+
+# ---------------------------------------------------------------- corner decal (drawn at 10 in)
+def corner(c, right=False):
+    """Right-angle triangle for the bottom corner of a door. Text runs along the long edge."""
+    import math
+    W = 10 * 72
+    X = (lambda x: W - x) if right else (lambda x: x)
+
+    def tri(d):                      # the part of the triangle within distance d of the corner
+        L = d * math.sqrt(2)
+        p = c.beginPath(); p.moveTo(X(0), 0); p.lineTo(X(L), 0); p.lineTo(X(0), L); p.close()
+        return p
+    H = W / math.sqrt(2)             # corner to long edge
+    c.setFillColor(RED); c.drawPath(tri(H), fill=1, stroke=0)
+    c.setFillColor(SOOT); c.drawPath(tri(H - 58), fill=1, stroke=0)
+    c.saveState(); c.clipPath(tri(H - 190), stroke=0, fill=0)
+    L = (H - 190) * math.sqrt(2)
+    img = ImageReader(IMG("bus.jpg")); iw, ih = img.getSize()
+    h = L * 0.92; w = iw * h / ih
+    c.drawImage(img, -w * 0.40 if not right else W - w * 0.98, 0, w, h)   # bus door + front in the corner
+    c.restoreState()
+    c.setFillColor(EMBER)
+    # ember stripe along the photo's edge
+    c.saveState()
+    p = c.beginPath(); L1, L2 = (H - 190) * math.sqrt(2), (H - 180) * math.sqrt(2)
+    p.moveTo(X(L1), 0); p.lineTo(X(L2), 0); p.lineTo(X(0), L2); p.lineTo(X(0), L1); p.close()
+    c.drawPath(p, fill=1, stroke=0)
+    c.restoreState()
+
+    def along(d, draw):              # draw centred text at distance d from the corner, parallel to the long edge
+        c.saveState()
+        c.translate(X(d / math.sqrt(2)), d / math.sqrt(2))
+        c.rotate(45 if right else -45)
+        draw()
+        c.restoreState()
+    c.setFillColor(YELLOW)
+    along(H - 40, lambda: spaced(c, "NOW CARRYING", "Black", 30, 0, 0, .14, "center"))
+    along(H - 124, lambda: logo(c, 0, 0, 470))
+    c.setFillColor(SAND)
+    along(H - 160, lambda: (c.setFont("BodyB", 17), c.drawCentredString(0, 0, "Local frozen pizza · Look in our freezer aisle")))
 
 
 # ---------------------------------------------------------------- social post (1080 x 1080 JPG)
