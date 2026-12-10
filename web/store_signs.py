@@ -372,43 +372,37 @@ def circle(c):
 
 # ---------------------------------------------------------------- corner decal (drawn at 10 in)
 def corner(c, right=False):
-    """Right-angle triangle for the bottom corner of a door. Text runs along the long edge."""
+    """Right-angle triangle for the bottom corner of a door. Text runs along the long edge.
+    Bands, measured from the corner: photo to 380, ember stripe 380-388, soot logo band 388-465, red band 465-509."""
     import math
     W = 10 * 72
+    H = W / math.sqrt(2)             # corner to long edge (509)
     X = (lambda x: W - x) if right else (lambda x: x)
+    PHOTO, LOGO, RIM = 380, 388, 465
 
     def tri(d):                      # the part of the triangle within distance d of the corner
         L = d * math.sqrt(2)
         p = c.beginPath(); p.moveTo(X(0), 0); p.lineTo(X(L), 0); p.lineTo(X(0), L); p.close()
         return p
-    H = W / math.sqrt(2)             # corner to long edge
     c.setFillColor(RED); c.drawPath(tri(H), fill=1, stroke=0)
-    c.setFillColor(SOOT); c.drawPath(tri(H - 58), fill=1, stroke=0)
-    c.saveState(); c.clipPath(tri(H - 190), stroke=0, fill=0)
-    L = (H - 190) * math.sqrt(2)
+    c.setFillColor(SOOT); c.drawPath(tri(RIM), fill=1, stroke=0)
+    c.setFillColor(EMBER); c.drawPath(tri(LOGO), fill=1, stroke=0)
+    c.saveState(); c.clipPath(tri(PHOTO), stroke=0, fill=0)
+    L = PHOTO * math.sqrt(2)
     img = ImageReader(IMG("bus.jpg")); iw, ih = img.getSize()
-    h = L * 0.92; w = iw * h / ih
+    h = L * 0.95; w = iw * h / ih
     c.drawImage(img, -w * 0.40 if not right else W - w * 0.98, 0, w, h)   # bus door + front in the corner
     c.restoreState()
-    c.setFillColor(EMBER)
-    # ember stripe along the photo's edge
-    c.saveState()
-    p = c.beginPath(); L1, L2 = (H - 190) * math.sqrt(2), (H - 180) * math.sqrt(2)
-    p.moveTo(X(L1), 0); p.lineTo(X(L2), 0); p.lineTo(X(0), L2); p.lineTo(X(0), L1); p.close()
-    c.drawPath(p, fill=1, stroke=0)
-    c.restoreState()
 
-    def along(d, draw):              # draw centred text at distance d from the corner, parallel to the long edge
+    def along(d, draw):              # draw centred at distance d from the corner, parallel to the long edge
         c.saveState()
         c.translate(X(d / math.sqrt(2)), d / math.sqrt(2))
         c.rotate(45 if right else -45)
         draw()
         c.restoreState()
     c.setFillColor(YELLOW)
-    along(H - 40, lambda: spaced(c, "NOW CARRYING", "Black", 30, 0, 0, .14, "center"))
-    along(H - 124, lambda: logo(c, 0, 0, 470))
-    c.setFillColor(SAND)
-    along(H - 160, lambda: (c.setFont("BodyB", 17), c.drawCentredString(0, 0, "Local frozen pizza · Look in our freezer aisle")))
+    along(479, lambda: spaced(c, "NOW CARRYING", "Black", 22, 0, 0, .16, "center"))
+    along(400, lambda: logo(c, 0, 0, 420))
 
 
 # ---------------------------------------------------------------- social post (1080 x 1080 JPG)

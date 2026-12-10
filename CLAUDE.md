@@ -146,7 +146,8 @@ photo NOT used until Adam confirms the parents' OK.
    Kinds: poster (Letter PDF), shelf (2 x 5.5x8.5 talkers on Letter landscape), cling (8x12 in PDF for a sign shop, CLING_IN; drawn at 12x18 and scaled),
    circle (8 in round cling, CIRCLE_IN, curved "NOW CARRYING" / "IN OUR FREEZER AISLE"; photo = bus-trees.webp cropped
    past the 2 people at the table, logo set across the bus on a dark fade - store_signs.round_photo), corner (10 in door-corner
-   triangle, CORNER_IN, page 1 bottom-left / page 2 bottom-right, text along the long edge),
+   triangle, CORNER_IN, page 1 bottom-left / page 2 bottom-right; photo up to 380 pt from the corner, thin logo band + red "NOW CARRYING" rim
+   along the long edge),
    social (1080 JPG "Now in the freezer aisle at <store>"). Only carried flavors/sizes show; price boxes blank (stores
    set shelf prices). Site colors + flyer fonts; photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px
    wide - a bigger original would print sharper on the cling).
