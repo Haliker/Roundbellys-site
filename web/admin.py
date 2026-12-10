@@ -227,8 +227,33 @@ class ContactMessageAdmin(admin.ModelAdmin):
     search_fields = ["name", "email", "business", "message"]
 
 
+class SiteSettingsForm(PictureForm):
+    PICTURE_FIELD, PICTURE_KIND = "share_image", "share"
+
+    class Meta:
+        model = SiteSettings
+        exclude = ["share_image"]
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.fields["upload"].label = "New link-preview picture"
+        self.fields["upload"].help_text = ("Shows when someone shares a link to the website. A wide picture works best; "
+                                           "we trim it to 1200 x 630 from the middle.")
+
+
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
+    form = SiteSettingsForm
+    readonly_fields = ["current_share_image"]
+
+    @admin.display(description="Link-preview picture now")
+    def current_share_image(self, obj):
+        from django.templatetags.static import static
+        if obj and obj.share_image:
+            return _preview(obj.share_image, 160)
+        return format_html('<img src="{}" alt="" style="max-height:160px;border:1px solid #ccc"> '
+                           '<p>The standard Pizza Bus picture.</p>', static("web/img/share.jpg"))
+
     def has_add_permission(self, request):
         return not SiteSettings.objects.exists()
 

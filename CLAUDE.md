@@ -40,6 +40,7 @@ ADMIN_USERNAME / ADMIN_PASSWORD env vars). `render.yaml` = web service `roundbel
 - Forms: honeypot field `website` (bots dropped silently), phone normalised to 574-555-1234, office alert email via
   SMTP env vars (EMAIL_HOST etc.); without them it logs to the console (request is saved either way).
 - Old Wix paths /shop and /wholesale-shop redirect.
+- Link previews (og:image, Dec 10 2026): SiteSettings.share_image (office Site settings upload, pictures kind "share" = cropped to 1200x630); blank = static web/img/share.jpg (Bus in the trees + logo band, made from img/photos/bus-trees.webp). Adam also liked an oven-glow version (bus-trees/oven-glow both fine).
 
 ## Fundraising reward (Adam, Nov 22 2026)
 NOT every group: only when a club/group's sale is big enough to make it make sense, Roundbelly's sets a party goal;

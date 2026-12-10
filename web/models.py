@@ -19,6 +19,10 @@ class SiteSettings(models.Model):
     quote_valid_days = models.PositiveSmallIntegerField("quotes good for (days)", default=14)
     facebook_url = models.URLField(blank=True)
     instagram_url = models.URLField(blank=True)
+    share_image = models.ForeignKey(
+        "Picture", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        help_text="The picture that shows when someone shares a link to the website (Facebook, texts, email). "
+                  "Blank = the Pizza Bus picture.")
 
     class Meta:
         verbose_name = verbose_name_plural = "Website settings"

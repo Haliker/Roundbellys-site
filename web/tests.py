@@ -1019,3 +1019,21 @@ class QuoteTest(TestCase):
         self.assertNotContains(page, "Plate color")            # empty rows are left off
         CateringQuote.objects.filter(pk=q.pk).update(show_details=False)
         self.assertNotContains(self.client.get(reverse("web:quote", args=[q.token])), "Your event details")
+
+
+class ShareImageTest(TestCase):
+    def test_default_and_uploaded_share_picture(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from . import pictures
+        from .models import SiteSettings
+        r = self.client.get(reverse("web:home"))
+        self.assertContains(r, "web/img/share")
+        buf = io.BytesIO()
+        Image.new("RGB", (900, 900), "red").save(buf, "JPEG")
+        site = SiteSettings.get()
+        site.share_image = pictures.prepare(SimpleUploadedFile("x.jpg", buf.getvalue()), "share")
+        site.save()
+        self.assertEqual((site.share_image.width, site.share_image.height), (1200, 630))
+        self.assertContains(self.client.get(reverse("web:home")), site.share_image.url)

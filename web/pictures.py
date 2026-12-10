@@ -13,7 +13,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from .models import Picture
 
 MAX_UPLOAD = 15 * 1024 * 1024
-SIZES = {"photo": 1600, "logo": 800}
+SIZES = {"photo": 1600, "logo": 800, "share": 1200}
+SHARE = (1200, 630)  # the shape Facebook, texts and email previews use
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse absurdly large pictures (decompression bombs)
 
 
@@ -44,6 +45,8 @@ def process(upload, kind):
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError):
         raise PictureError("We couldn't open that picture. Please upload a JPG or PNG "
                            "(iPhone HEIC photos: share or save them as JPG first).")
+    if kind == "share":  # crop to the link-preview shape from the middle, so nothing gets squashed
+        img = ImageOps.fit(img.convert("RGB"), SHARE, Image.LANCZOS)
     img.thumbnail((SIZES[kind], SIZES[kind]), Image.LANCZOS)
     out = io.BytesIO()
     if kind == "logo":
