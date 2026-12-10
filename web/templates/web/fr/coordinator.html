@@ -70,6 +70,17 @@
     </div>
   </div>
 
+  <div class="card teamcolors" id="colors">
+    <h2 class="h3">Your team colors</h2>
+    <p class="muted">They color your order pages, sign-up page and every flyer. Tap a box to pick a color.</p>
+    <form method="post" class="colorform">{% csrf_token %}<input type="hidden" name="action" value="colors">
+      <label>Main color <input type="color" name="color1" value="{{ f.color1 }}"></label>
+      <label>Second color <input type="color" name="color2" value="{{ f.color2 }}"></label>
+      <button class="btn btn--red" type="submit">Save colors</button>
+    </form>
+    <p class="muted"><a href="{% url 'web:sample_flyer' f.token %}" target="_blank">See them on a sample flyer</a></p>
+  </div>
+
   <div class="band__head"><h2 class="h2">Sellers</h2></div>
   <div class="tablewrap">
   <table class="tbl">

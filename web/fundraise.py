@@ -5,6 +5,7 @@ code (the seller's order page and the group's join page). Public pages only ever
 last initial; parent contact details are for the coordinator only.
 """
 import logging
+import re
 from decimal import Decimal
 
 import qrcode
@@ -286,6 +287,15 @@ def coordinator(request, token):
                 except pictures.PictureError as e:
                     messages.error(request, str(e))
             return redirect(reverse("web:coordinator", args=[token]) + "#logo")
+        elif action == "colors":
+            c1, c2 = (request.POST.get("color1", "").strip(), request.POST.get("color2", "").strip())
+            if all(re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in (c1, c2)):
+                f.color1, f.color2 = c1.lower(), c2.lower()
+                f.save(update_fields=["color1", "color2"])
+                messages.success(request, "Team colors saved. Your order pages and flyers use them now.")
+            else:
+                messages.error(request, "Pick both colors from the color boxes.")
+            return redirect(reverse("web:coordinator", args=[token]) + "#colors")
         elif action == "logo_off":
             pictures.remove(f, "logo")
             messages.success(request, "Logo removed.")

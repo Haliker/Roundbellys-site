@@ -94,7 +94,7 @@ photo NOT used until Adam confirms the parents' OK.
    - Settlement on the dashboard: Roundbelly's 60% of gross, card orders credited x 0.97, balance at delivery.
    - Packing sheet /group/<token>/packing/ (kitchen totals + one box list per seller). Flyers: `web/flyer.py` (ported
      prototype, team colors via team_palette, small print images in web/flyer_img, fonts in web/flyer_fonts),
-     /me/<token>/flyer.pdf and /group/<token>/flyers.pdf (all sellers); /group/<token>/sample-flyer.pdf = unsaved "Sample S." seller, QR -> join page (dashboard "Sample flyer" link, works with no sellers).
+     /me/<token>/flyer.pdf and /group/<token>/flyers.pdf (all sellers); /group/<token>/sample-flyer.pdf = unsaved "Sample S." seller, QR -> join page (dashboard "Sample flyer" link, works with no sellers). Coordinator can change team colors on the dashboard ("Your team colors" card, action colors, #rrggbb only).
    - Office: Fundraisers admin (links to send, totals), "Set up a fundraiser from this application" action.
    - Demo: `manage.py make_demo_fundraiser [--reset]` (runs on every deploy, only makes it if missing): Riverbend
      Raptors Volleyball (fake, purple/gold), 14 sellers, join code DEMO, DEMO banner on every page.

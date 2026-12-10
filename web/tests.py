@@ -452,6 +452,15 @@ class EmailAndImportTest(TestCase):
         self.assertTrue(mail.outbox[-1].attachments[0][1].startswith(b"%PDF"))
         self.assertEqual(mail.outbox[-2].attachments, [])
 
+    def test_coordinator_changes_team_colors(self):
+        self.client.post(self.dash, {"action": "colors", "color1": "#4B2E83", "color2": "#F6B400"})
+        self.f.refresh_from_db()
+        self.assertEqual((self.f.color1, self.f.color2), ("#4b2e83", "#f6b400"))
+        r = self.client.post(self.dash, {"action": "colors", "color1": "red;}", "color2": "#000000"}, follow=True)
+        self.assertContains(r, "Pick both colors")
+        self.f.refresh_from_db()
+        self.assertEqual(self.f.color1, "#4b2e83")
+
     def test_sample_flyer_before_any_sellers(self):
         from .models import Seller
         self.assertFalse(self.f.sellers.exists())

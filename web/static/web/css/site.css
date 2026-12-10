@@ -457,6 +457,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--ink); outline: 3
 .logobox img { max-height: 80px; max-width: 160px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: .3rem; }
 .logobox input[type=file] { max-width: 100%; }
 .teamlogo { margin: 1.5rem 0 0; }
+.teamcolors { margin: 1.5rem 0 0; }
+.colorform { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; align-items: center; margin: .75rem 0; }
+.colorform label { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+.colorform input[type=color] { width: 3.25rem; height: 2.75rem; padding: 2px; border: 2px solid var(--ink); border-radius: var(--r); background: #fff; cursor: pointer; }
 .event__date { align-self: start; }
 
 /* Wholesale ordering */
