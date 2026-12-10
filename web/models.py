@@ -491,6 +491,15 @@ class SquareCheckout(models.Model):
 
 
 # ---------------------------------------------------------------- wholesale (stores)
+def _all_flavors():
+    from .content import FLAVORS
+    return [f["slug"] for f in FLAVORS]
+
+
+def _main_sizes():
+    return ["10", "12", "gf"]
+
+
 class WholesaleCustomer(models.Model):
     """A store that buys frozen pizzas. Logs in at /wholesale/login/ with its email (a plain, non-office Django user)."""
     business = models.CharField("business name", max_length=120)
@@ -504,6 +513,9 @@ class WholesaleCustomer(models.Model):
     user = models.OneToOneField("auth.User", null=True, blank=True, editable=False, on_delete=models.SET_NULL,
                                 related_name="wholesale")
     invited_at = models.DateTimeField(null=True, blank=True, editable=False)
+    carries_flavors = models.JSONField("flavors they carry", default=_all_flavors, blank=True,
+                                       help_text="Used on their in-store signs (poster, shelf talkers, window cling).")
+    carries_sizes = models.JSONField("sizes they carry", default=_main_sizes, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -1,0 +1,33 @@
+{% extends "web/base.html" %}
+{% block title %}Signs &amp; posters | Roundbelly's wholesale{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% include "web/ws/_head.html" with title="Signs & posters" %}
+<section class="wrap section">
+  {% include "web/fr/_msgs.html" %}
+  <p class="lede">Let shoppers know you carry Roundbelly's. Every sign lists only the pizzas you carry, and the price boxes are left blank for your own shelf price.</p>
+  <div class="cards3">
+    {% for k in kinds %}
+    <div class="card">
+      <h2 class="h3">{{ k.title }}</h2>
+      <p>{{ k.about }}</p>
+      <div class="btnrow">
+        <a class="btn btn--yellow" href="{% url 'web:ws_sign_file' k.kind %}" target="_blank" rel="noopener">Open</a>
+        <a class="btn btn--red" href="{% url 'web:ws_sign_file' k.kind %}?download=1">Download</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <h2 class="h3">What you carry</h2>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.errors %}<p class="alert" role="alert">Pick at least one flavor and one size.</p>{% endif %}
+    {% for f in form %}
+    <div class="field"><span class="field__label">{{ f.label }}</span>
+      <div class="choices">{% for r in f %}<label class="choice">{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}</div>
+    </div>
+    {% endfor %}
+    <button class="btn btn--red" type="submit">Save</button>
+  </form>
+</section>
+{% endblock %}

@@ -1037,3 +1037,62 @@ class ShareImageTest(TestCase):
         site.save()
         self.assertEqual((site.share_image.width, site.share_image.height), (1200, 630))
         self.assertContains(self.client.get(reverse("web:home")), site.share_image.url)
+
+
+class StoreSignsTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from .models import WholesaleCustomer
+        self.office = User.objects.create_superuser("office", "o@example.com", "pw")
+        self.c = WholesaleCustomer.objects.create(business="Corner Market", email="sam@cornermarket.com")
+        self.other = WholesaleCustomer.objects.create(business="Other Store", email="x@other.com")
+        from .wholesale import ensure_user
+        u = ensure_user(self.c)
+        u.set_password("Pizza-Freezer-27"); u.save()
+
+    def test_new_stores_carry_everything_and_every_sign_renders(self):
+        from . import content, store_signs
+        flavors, sizes = store_signs.carried(self.c)
+        self.assertEqual(len(flavors), len(content.FLAVORS))
+        self.assertEqual(sizes, ["10", "12", "gf"])
+        for kind in store_signs.KINDS:
+            data, ctype, _ = store_signs.make(kind, self.c)
+            self.assertTrue(data.startswith(b"%PDF") if ctype == "application/pdf" else data[:2] == b"\xff\xd8")
+
+    def test_office_picks_flavors_and_the_signs_follow(self):
+        from . import store_signs
+        self.client.force_login(self.office)
+        url = reverse("admin:web_wholesalecustomer_change", args=[self.c.pk])
+        r = self.client.get(url)
+        self.assertContains(r, "Flavors they carry")
+        self.assertContains(r, reverse("admin:web_wholesalecustomer_sign", args=[self.c.pk, "poster"]))
+        data = {"business": "Corner Market", "contact": "", "email": "sam@cornermarket.com", "phone": "", "address": "",
+                "delivery_notes": "", "active": "on", "office_notes": "", "carries_flavors": ["pepperoni", "deluxe"],
+                "carries_sizes": ["12"], "prices-TOTAL_FORMS": "0", "prices-INITIAL_FORMS": "0",
+                "prices-MIN_NUM_FORMS": "0", "prices-MAX_NUM_FORMS": "1000"}
+        r = self.client.post(url, data)
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.carries_flavors, ["pepperoni", "deluxe"])
+        flavors, sizes = store_signs.carried(self.c)
+        self.assertEqual([f["slug"] for f in flavors], ["pepperoni", "deluxe"])
+        self.assertEqual(sizes, ["12"])
+        r = self.client.get(reverse("admin:web_wholesalecustomer_sign", args=[self.c.pk, "cling"]))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+
+    def test_store_prints_its_own_signs_and_can_change_what_it_carries(self):
+        self.assertEqual(self.client.get(reverse("web:ws_signs")).status_code, 302)   # login first
+        self.client.post(reverse("web:ws_login"), {"username": "sam@cornermarket.com", "password": "Pizza-Freezer-27"})
+        r = self.client.get(reverse("web:ws_signs"))
+        self.assertContains(r, "Window cling")
+        r = self.client.post(reverse("web:ws_signs"), {"carries_flavors": ["cheese"], "carries_sizes": ["10", "gf"]})
+        self.assertRedirects(r, reverse("web:ws_signs"))
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.carries_flavors, ["cheese"])
+        r = self.client.post(reverse("web:ws_signs"), {"carries_flavors": [], "carries_sizes": ["10"]})
+        self.assertContains(r, "Pick at least one flavor")
+        r = self.client.get(reverse("web:ws_sign_file", args=["poster"]) + "?download=1")
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertEqual(self.client.get(reverse("web:ws_sign_file", args=["nope"])).status_code, 404)
+        self.other.refresh_from_db()
+        self.assertEqual(len(self.other.carries_flavors), 7)      # untouched

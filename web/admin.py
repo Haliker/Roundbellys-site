@@ -3,10 +3,10 @@ from datetime import timedelta
 from django import forms
 from django.utils.safestring import mark_safe
 from django.contrib import admin, messages
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
 from . import pictures
 from .models import (Booking, CateringRequest, ContactMessage, Fundraiser, FundraiserInquiry, Order, OrderLine, Seller,
@@ -456,6 +456,9 @@ class SquareCheckoutAdmin(admin.ModelAdmin):
 
 
 # ---------------------------------------------------------------- wholesale
+from .wholesale import FLAVOR_CHOICES, SIZE_CHOICES  # noqa: E402
+
+
 class WholesalePriceInline(admin.TabularInline):
     model = WholesalePrice
     extra = 0
@@ -482,16 +485,32 @@ def invite_stores(modeladmin, request, queryset):
             messages.error(request, f"The invite to {c.email} failed: {e.error}")
 
 
+class WholesaleCustomerForm(forms.ModelForm):
+    carries_flavors = forms.MultipleChoiceField(label="Flavors they carry", choices=FLAVOR_CHOICES, required=False,
+                                                widget=forms.CheckboxSelectMultiple,
+                                                help_text="Only these show on their signs. None ticked = all flavors.")
+    carries_sizes = forms.MultipleChoiceField(label="Sizes they carry", choices=SIZE_CHOICES, required=False,
+                                              widget=forms.CheckboxSelectMultiple)
+
+    class Meta:
+        model = WholesaleCustomer
+        fields = "__all__"
+
+
 @admin.register(WholesaleCustomer)
 class WholesaleCustomerAdmin(admin.ModelAdmin):
+    form = WholesaleCustomerForm
     list_display = ["business", "contact", "email", "phone", "active", "login", "orders_placed"]
     list_filter = ["active"]
     search_fields = ["business", "contact", "email", "phone"]
     inlines = [WholesalePriceInline]
     actions = [invite_stores]
-    readonly_fields = ["login", "invited_at"]
+    readonly_fields = ["login", "invited_at", "signs"]
     fieldsets = [
         (None, {"fields": ["business", "contact", "email", "phone", "address", "delivery_notes", "active"]}),
+        ("In-store signs", {"fields": ["carries_flavors", "carries_sizes", "signs"],
+                            "description": "Tick what this store carries and press Save; the signs list only those "
+                            "pizzas. The store can also print them from their login (Signs & posters)."}),
         ("Login", {"fields": ["login", "invited_at"], "description": "Tick the store on the list and choose "
                    "\"Email a login invite\" - they set their own password."}),
         ("Office only", {"fields": ["office_notes"]}),
@@ -509,6 +528,24 @@ class WholesaleCustomerAdmin(admin.ModelAdmin):
     @admin.display(description="orders")
     def orders_placed(self, obj):
         return obj.orders.exclude(status=WholesaleOrder.CANCELLED).count()
+
+    @admin.display(description="signs")
+    def signs(self, obj):
+        from .store_signs import KINDS
+        if not obj or not obj.pk:
+            return "Save the store first."
+        return format_html_join(" ", '<a class="button" href="{}" target="_blank">{}</a>',
+                                ((reverse("admin:web_wholesalecustomer_sign", args=[obj.pk, k]), t)
+                                 for k, (t, _, _) in KINDS.items()))
+
+    def get_urls(self):
+        from django.urls import path
+        return [path("<int:pk>/sign/<str:kind>/", self.admin_site.admin_view(self.sign_view),
+                     name="web_wholesalecustomer_sign")] + super().get_urls()
+
+    def sign_view(self, request, pk, kind):
+        from .wholesale import sign_response
+        return sign_response(kind, get_object_or_404(WholesaleCustomer, pk=pk))
 
     def save_model(self, request, obj, form, change):
         obj.email = obj.email.strip().lower()

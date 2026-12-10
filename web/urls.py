@@ -25,6 +25,8 @@ urlpatterns = [
     path("wholesale/orders/", wholesale.orders, name="ws_orders"),
     path("wholesale/orders/<int:pk>/", wholesale.order_detail, name="ws_order_detail"),
     path("wholesale/paid/<str:token>/", wholesale.paid, name="ws_paid"),
+    path("wholesale/signs/", wholesale.signs, name="ws_signs"),
+    path("wholesale/signs/<str:kind>/", wholesale.sign_file, name="ws_sign_file"),
     # Payments
     path("pay/<str:token>/", payments.pay_page, name="pay"),
     path("quote/<str:token>/", payments.quote_page, name="quote"),

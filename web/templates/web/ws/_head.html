@@ -7,6 +7,7 @@
       <span class="wsnav__who">{{ store.business }}</span>
       <a href="{% url 'web:ws_order' %}">New order</a>
       <a href="{% url 'web:ws_orders' %}">Past orders</a>
+      <a href="{% url 'web:ws_signs' %}">Signs &amp; posters</a>
       <form method="post" action="{% url 'web:ws_logout' %}" class="inline">{% csrf_token %}<button type="submit" class="linkbtn wsnav__out">Log out</button></form>
     </nav>
     {% endif %}

@@ -14,12 +14,13 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.tokens import default_token_generator
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import content, emails, square
+from . import content, emails, square, store_signs
 from .models import SquareCheckout, WholesaleCustomer, WholesaleOrder
 
 log = logging.getLogger(__name__)
@@ -199,6 +200,49 @@ def orders(request):
 def order_detail(request, pk):
     o = get_object_or_404(WholesaleOrder, pk=pk, customer=request.store)
     return render(request, "web/ws/order_detail.html", {"store": request.store, "o": o, "lines": o.lines.all()})
+
+
+# ---------------------------------------------------------------- in-store signs
+FLAVOR_CHOICES = [(f["slug"], f["name"]) for f in content.FLAVORS]
+SIZE_CHOICES = [("10", '10"'), ("12", '12"'), ("gf", 'Gluten-free 12"')]
+
+
+class CarriesForm(forms.Form):
+    carries_flavors = forms.MultipleChoiceField(label="Flavors you carry", choices=FLAVOR_CHOICES,
+                                                widget=forms.CheckboxSelectMultiple)
+    carries_sizes = forms.MultipleChoiceField(label="Sizes you carry", choices=SIZE_CHOICES,
+                                              widget=forms.CheckboxSelectMultiple)
+
+
+def sign_response(kind, store, download=False):
+    if kind not in store_signs.KINDS:
+        raise Http404
+    data, ctype, fname = store_signs.make(kind, store)
+    r = HttpResponse(data, content_type=ctype)
+    r["Content-Disposition"] = f'{"attachment" if download else "inline"}; filename="{fname}"'
+    r["Cache-Control"] = "no-store"
+    return r
+
+
+@store_required
+def signs(request):
+    c = request.store
+    flavors, sizes = store_signs.carried(c)
+    form = CarriesForm(request.POST or None, initial={"carries_flavors": [f["slug"] for f in flavors],
+                                                      "carries_sizes": sizes})
+    if request.method == "POST" and form.is_valid():
+        c.carries_flavors = form.cleaned_data["carries_flavors"]
+        c.carries_sizes = form.cleaned_data["carries_sizes"]
+        c.save(update_fields=["carries_flavors", "carries_sizes"])
+        messages.success(request, "Saved. Your signs now show just those pizzas.")
+        return redirect("web:ws_signs")
+    kinds = [{"kind": k, "title": t, "about": a} for k, (t, a, _) in store_signs.KINDS.items()]
+    return render(request, "web/ws/signs.html", {"store": c, "form": form, "kinds": kinds})
+
+
+@store_required
+def sign_file(request, kind):
+    return sign_response(kind, request.store, download=request.GET.get("download") == "1")
 
 
 def token_link(customer, base):
