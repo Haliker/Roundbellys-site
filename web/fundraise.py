@@ -442,12 +442,24 @@ def seller_flyer(request, token):
     return _pdf(data, f"Flyer-{_slug(seller.display)}.pdf")
 
 
+def sample_flyer(request, token):
+    """What a seller's flyer will look like, before anyone signs up: a made-up "Sample Seller" in the team's colors.
+    Its QR code goes to the family sign-up page, since there is no real order page yet."""
+    from .flyer import flyers_pdf
+    from .models import Seller
+    f = _fundraiser_for(token)
+    sample = Seller(fundraiser=f, first_name="Sample", last_initial="S")  # never saved
+    data = flyers_pdf([sample], lambda s: _abs(request, "web:join", f.join_code))
+    return _pdf(data, f"Sample-flyer-{_slug(f.group)}.pdf")
+
+
 def all_flyers(request, token):
     from .flyer import flyers_pdf
     f = _fundraiser_for(token)
     sellers = f.sellers.filter(active=True).select_related("fundraiser")
     if not sellers.exists():
-        messages.error(request, "Add some sellers first - each one gets their own flyer.")
+        messages.error(request, "Add some sellers first - each one gets their own flyer. Want a look now? "
+                                "Use \"Sample flyer\".")
         return redirect("web:coordinator", token=token)
     data = flyers_pdf(sellers, lambda s: _abs(request, "web:order_page", s.code))
     return _pdf(data, f"Flyers-{_slug(f.group)}.pdf")

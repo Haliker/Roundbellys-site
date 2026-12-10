@@ -43,4 +43,5 @@ urlpatterns = [
     path("group/<str:token>/import/", fundraise.seller_import, name="seller_import"),
     path("group/<str:token>/seller-list-template.xlsx", fundraise.import_template, name="import_template"),
     path("group/<str:token>/flyers.pdf", fundraise.all_flyers, name="all_flyers"),
+    path("group/<str:token>/sample-flyer.pdf", fundraise.sample_flyer, name="sample_flyer"),
 ]

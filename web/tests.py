@@ -452,6 +452,15 @@ class EmailAndImportTest(TestCase):
         self.assertTrue(mail.outbox[-1].attachments[0][1].startswith(b"%PDF"))
         self.assertEqual(mail.outbox[-2].attachments, [])
 
+    def test_sample_flyer_before_any_sellers(self):
+        from .models import Seller
+        self.assertFalse(self.f.sellers.exists())
+        r = self.client.get(reverse("web:sample_flyer", args=[self.f.token]))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertFalse(Seller.objects.exists())  # the sample seller is never saved
+        self.assertEqual(self.client.get(reverse("web:sample_flyer", args=["nope"])).status_code, 404)
+
     def test_demo_never_sends_but_logs(self):
         from .models import Seller
         self.f.is_demo = True

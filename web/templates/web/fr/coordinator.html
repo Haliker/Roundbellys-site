@@ -53,6 +53,7 @@
       <p>Every seller's flyer in one PDF, and the packing sheet showing each seller's orders.</p>
       <div class="btnrow"><a class="btn btn--red" href="{% url 'web:all_flyers' f.token %}">All flyers (PDF)</a>
       <a class="btn" href="{% url 'web:packing' f.token %}">Packing sheet</a></div>
+      <p class="muted"><a href="{% url 'web:sample_flyer' f.token %}" target="_blank">Sample flyer</a>: see the flyer in your team colors before anyone signs up.</p>
     </div>
   </div>
 
