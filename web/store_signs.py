@@ -4,7 +4,7 @@ Each sign lists only the flavors (and sizes) that store carries - WholesaleCusto
 set in the office (Wholesale customers) or by the store on /wholesale/signs/.
   poster   - Letter 8.5x11 PDF (door, end cap, bulletin board)
   shelf    - Letter landscape PDF: two 5.5x8.5 shelf talkers to cut apart (freezer door / shelf)
-  cling    - 12x18 in PDF for a sign shop (static cling or window film)
+  cling    - 8x12 in PDF for a sign shop (CLING_IN) (static cling or window film)
   social   - 1080x1080 JPG for the store's Facebook / Instagram ("Now at <store>")
 Prices are left blank: every store sets its own shelf price. Colors and fonts = the website's (the Bus).
 """
@@ -25,10 +25,11 @@ INK, SOOT = HexColor("#1b1714"), HexColor("#241a15")
 CREAM, TAN, MUTED, SAND = HexColor("#fbf3e4"), HexColor("#ecd9b8"), HexColor("#5a4a3e"), HexColor("#f3dcc0")
 SIZE_LABEL = {"10": '10"', "12": '12"', "gf": 'Gluten-free 12"'}
 SITE = "roundbellyspizza.com"
+CLING_IN = (8, 12)  # window cling size in inches (keep it 2:3)
 KINDS = {
     "poster": ("Store poster", "Letter size (8.5 x 11). Print it on any printer.", "Roundbellys-poster.pdf"),
     "shelf": ("Shelf talkers", "Two 5.5 x 8.5 cards on one sheet. Print, cut on the dashed line.", "Roundbellys-shelf-talkers.pdf"),
-    "cling": ("Window cling", "12 x 18 in. Send this file to a sign shop or online printer.", "Roundbellys-window-cling.pdf"),
+    "cling": ("Window cling", "8 x 12 in. Send this file to a sign shop or online printer.", "Roundbellys-window-cling.pdf"),
     "social": ("Social post", "Square picture for Facebook or Instagram.", "Roundbellys-social-post.jpg"),
 }
 
@@ -55,7 +56,8 @@ def make(kind, store):
         c = canvas.Canvas(buf, pagesize=landscape(letter))
         shelf(c, flavors, sizes)
     elif kind == "cling":
-        c = canvas.Canvas(buf, pagesize=(12 * 72, 18 * 72))
+        c = canvas.Canvas(buf, pagesize=(CLING_IN[0] * 72, CLING_IN[1] * 72))
+        c.scale(CLING_IN[0] / 12, CLING_IN[0] / 12)   # laid out at 12 x 18 in, printed at the size below (same shape)
         cling(c, flavors, sizes)
     else:
         raise KeyError(kind)

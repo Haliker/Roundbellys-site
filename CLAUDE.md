@@ -143,7 +143,7 @@ photo NOT used until Adam confirms the parents' OK.
    In-store signs (Dec 10 2026), `web/store_signs.py`: WholesaleCustomer.carries_flavors / carries_sizes (JSON lists,
    default = whole menu, 10/12/GF) set in the office (store form "In-store signs" checkboxes + Open buttons, admin URL
    /office/web/wholesalecustomer/<pk>/sign/<kind>/) or by the store at /wholesale/signs/ ("Signs & posters" nav).
-   Kinds: poster (Letter PDF), shelf (2 x 5.5x8.5 talkers on Letter landscape), cling (12x18 in PDF for a sign shop),
+   Kinds: poster (Letter PDF), shelf (2 x 5.5x8.5 talkers on Letter landscape), cling (8x12 in PDF for a sign shop, CLING_IN; drawn at 12x18 and scaled),
    social (1080 JPG "Now in the freezer aisle at <store>"). Only carried flavors/sizes show; price boxes blank (stores
    set shelf prices). Site colors + flyer fonts; photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px
    wide - a bigger original would print sharper on the cling).
