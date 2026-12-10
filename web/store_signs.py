@@ -356,10 +356,11 @@ def circle(c):
     R, cx, cy = D / 2, D / 2, D / 2
     c.setFillColor(RED); c.circle(cx, cy, R, fill=1, stroke=0)
     c.setFillColor(YELLOW)
-    arc_text(c, "NOW CARRYING", "Black", 30, cx, cy, R - 42, 90, .12)
-    arc_text(c, "IN OUR FREEZER AISLE", "Black", 22, cx, cy, R - 38, 270, .1, bottom=True)
+    # ring is 56 pt wide (R-56 .. R); both lines sit centred in it (bottom letters point their tops inward)
+    arc_text(c, "NOW CARRYING", "Black", 30, cx, cy, R - 37, 90, .12)
+    arc_text(c, "IN OUR FREEZER AISLE", "Black", 22, cx, cy, R - 20, 270, .1, bottom=True)
     for ang in (180, 0):                                       # dots between the two lines
-        c.circle(cx + (R - 32) * math.cos(math.radians(ang)), cy + (R - 32) * math.sin(math.radians(ang)), 5,
+        c.circle(cx + (R - 28) * math.cos(math.radians(ang)), cy + (R - 28) * math.sin(math.radians(ang)), 5,
                  fill=1, stroke=0)
     ri = R - 56
     c.saveState()
