@@ -67,10 +67,10 @@ def make(kind, store):
     elif kind == "corner":
         c = canvas.Canvas(buf, pagesize=(CORNER_IN * 72, CORNER_IN * 72))
         c.scale(CORNER_IN / 10, CORNER_IN / 10)
-        corner(c, right=False)
+        corner_logo(c, right=False)      # photo version: corner(c, right, which) - Adam picked logo-only (Dec 10)
         c.showPage()
         c.scale(CORNER_IN / 10, CORNER_IN / 10)
-        corner(c, right=True)
+        corner_logo(c, right=True)
     elif kind == "cling":
         c = canvas.Canvas(buf, pagesize=(CLING_IN[0] * 72, CLING_IN[1] * 72))
         c.scale(CLING_IN[0] / 12, CLING_IN[0] / 12)   # laid out at 12 x 18 in, printed at the size below (same shape)
@@ -374,14 +374,26 @@ def circle(c):
 _CORNER_PHOTOS = {}
 
 
-def corner_photo(right):
+CORNER_PHOTOS = {   # photo file in img/photos -> square crop (left, top, size) for the left and right corner
+    "bus": ("bus-trees.webp", (240, 200, 784), (300, 240, 724)),
+    "deluxe": ("deluxe-table.webp", (180, 0, 960), (180, 0, 960)),
+    "oven": ("oven-glow.webp", (330, 0, 840), (330, 0, 840)),
+    "oven4": ("oven-two.webp", (150, 0, 1200), (250, 0, 1200)),
+}
+CORNER_PHOTO = "bus"
+
+
+def corner_photo(right, which=None):
     """Square picture for the corner decal: the Bus filling the triangle, a soft dark fade along the long edge and a
     darker pool in the right-angle corner for the words. Corner = bottom-left (or bottom-right when right=True)."""
-    if right not in _CORNER_PHOTOS:
-        src = Image.open(FONTS.parent / "static" / "web" / "img" / "photos" / "bus-trees.webp").convert("RGB")
-        box = (300, 240, 1024, 964) if right else (240, 200, 1024, 984)    # bus front toward the corner
+    which = which or CORNER_PHOTO
+    key = (which, right)
+    if key not in _CORNER_PHOTOS:
+        fname, lbox, rbox = CORNER_PHOTOS[which]
+        src = Image.open(FONTS.parent / "static" / "web" / "img" / "photos" / fname).convert("RGB")
+        x, y, n0 = rbox if right else lbox
         S = 1024
-        im = src.crop(box).resize((S, S), Image.LANCZOS)
+        im = src.crop((x, y, x + n0, y + n0)).resize((S, S), Image.LANCZOS)
         n = 256                                       # build the shading small, then smooth it up
         mask = Image.new("L", (n, n))
         px = mask.load()
@@ -399,11 +411,42 @@ def corner_photo(right):
         mask = mask.resize((S, S), Image.BICUBIC)
         im = Image.composite(Image.new("RGB", (S, S), (36, 26, 21)), im, mask)
         b = io.BytesIO(); im.save(b, "JPEG", quality=90)
-        _CORNER_PHOTOS[right] = b.getvalue()
-    return ImageReader(io.BytesIO(_CORNER_PHOTOS[right]))
+        _CORNER_PHOTOS[key] = b.getvalue()
+    return ImageReader(io.BytesIO(_CORNER_PHOTOS[key]))
 
 
-def corner(c, right=False):
+def corner_logo(c, right=False):
+    """Logo-only corner decal: dark triangle, the logo turned 45 degrees to run along the long edge."""
+    import math
+    W = 10 * 72
+    H = W / math.sqrt(2)
+    X = (lambda x: W - x) if right else (lambda x: x)
+
+    def tri(inset=0.0):
+        L = W - inset * math.sqrt(2)
+        p = c.beginPath(); p.moveTo(X(0), 0); p.lineTo(X(L), 0); p.lineTo(X(0), L); p.close()
+        return p
+    c.setFillColor(RED); c.drawPath(tri(), fill=1, stroke=0)
+    c.setFillColor(SOOT); c.drawPath(tri(14), fill=1, stroke=0)
+    c.setStrokeColor(YELLOW); c.setLineWidth(2.5)
+    L3 = W - 17 * math.sqrt(2)
+    c.line(X(L3), 0, X(0), L3)
+
+    def along(d, draw):
+        c.saveState()
+        c.translate(X(d / math.sqrt(2)), d / math.sqrt(2))
+        c.rotate(45 if right else -45)
+        draw()
+        c.restoreState()
+    c.setFillColor(YELLOW)
+    # distances from the corner (long edge at 509): words 432, logo 338-403, freezer line 302
+    along(432, lambda: spaced(c, "NOW CARRYING", "Black", 24, 0, 0, .18, "center"))
+    along(338, lambda: logo(c, 0, 0, 520))
+    c.setFillColor(SAND)
+    along(302, lambda: spaced(c, "IN OUR FREEZER AISLE", "BodyB", 17, 0, 0, .14, "center"))
+
+
+def corner(c, right=False, which=None):
     """Right-angle triangle for the bottom corner of a door: the Bus fills it, the words sit in the corner."""
     import math
     W = 10 * 72
@@ -414,7 +457,7 @@ def corner(c, right=False):
         p = c.beginPath(); p.moveTo(X(0), 0); p.lineTo(X(L), 0); p.lineTo(X(0), L); p.close()
         return p
     c.saveState(); c.clipPath(tri(), stroke=0, fill=0)
-    c.drawImage(corner_photo(right), 0, 0, W, W)
+    c.drawImage(corner_photo(right, which), 0, 0, W, W)
     c.restoreState()
     # a thin red rim with a yellow pinstripe finishes the long edge
     c.saveState()
