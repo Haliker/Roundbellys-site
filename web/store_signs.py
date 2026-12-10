@@ -324,28 +324,48 @@ def arc_text(c, text, font, size, cx, cy, r, mid_deg, track=0.1, bottom=False):
         a = a - step if not bottom else a + step
 
 
+_ROUND_PHOTO = None
+
+
+def round_photo():
+    """The Bus photo, square, with a dark fade and the logo set across the bottom of the bus (like the share picture)."""
+    global _ROUND_PHOTO
+    if _ROUND_PHOTO is None:
+        src = Image.open(FONTS.parent / "static" / "web" / "img" / "photos" / "bus-trees.webp").convert("RGB")
+        # square crop on the Bus: starts right of the two people at the table, keeps the front of the bus
+        x0, y0, S = 285, 205, 739
+        im = src.crop((x0, y0, x0 + S, y0 + S))
+        fade = Image.new("L", (1, S))
+        for yy in range(S):                       # clear above 55%, soot by 82%
+            t = min(1, max(0, (yy / S - .55) / .27))
+            fade.putpixel((0, yy), round(235 * t))
+        dark = Image.new("RGB", (S, S), (36, 26, 21))
+        im = Image.composite(dark, im, fade.resize((S, S)))
+        lg = Image.open(IMG("logo.png")).convert("RGBA")
+        lw = round(S * .80)
+        lg = lg.resize((lw, round(lg.height * lw / lg.width)), Image.LANCZOS)
+        im.paste(lg, ((S - lw) // 2, round(S * .68)), lg)
+        b = io.BytesIO(); im.save(b, "JPEG", quality=90); b.seek(0)
+        _ROUND_PHOTO = b.getvalue()
+    return ImageReader(io.BytesIO(_ROUND_PHOTO))
+
+
 def circle(c):
+    import math
     D = 8 * 72
     R, cx, cy = D / 2, D / 2, D / 2
     c.setFillColor(RED); c.circle(cx, cy, R, fill=1, stroke=0)
     c.setFillColor(YELLOW)
-    arc_text(c, "NOW CARRYING", "Black", 30, cx, cy, R - 44, 90, .12)
-    arc_text(c, "IN OUR FREEZER AISLE", "Black", 22, cx, cy, R - 40, 270, .1, bottom=True)
-    for ang in (180, 0):                                       # stars between the two lines
-        import math
-        sx, sy = cx + (R - 36) * math.cos(math.radians(ang)), cy + (R - 36) * math.sin(math.radians(ang))
-        c.circle(sx, sy, 5, fill=1, stroke=0)
-    ri = R - 66
-    c.setFillColor(SOOT); c.circle(cx, cy, ri, fill=1, stroke=0)
+    arc_text(c, "NOW CARRYING", "Black", 30, cx, cy, R - 42, 90, .12)
+    arc_text(c, "IN OUR FREEZER AISLE", "Black", 22, cx, cy, R - 38, 270, .1, bottom=True)
+    for ang in (180, 0):                                       # dots between the two lines
+        c.circle(cx + (R - 32) * math.cos(math.radians(ang)), cy + (R - 32) * math.sin(math.radians(ang)), 5,
+                 fill=1, stroke=0)
+    ri = R - 56
     c.saveState()
     p = c.beginPath(); p.circle(cx, cy, ri); c.clipPath(p, stroke=0, fill=0)
-    photo(c, cx - ri, cy - 6, 2 * ri, ri + 6, anchor=0.75)
-    c.setFillColor(EMBER); c.rect(cx - ri, cy - 12, 2 * ri, 8, fill=1, stroke=0)
+    c.drawImage(round_photo(), cx - ri, cy - ri, 2 * ri, 2 * ri)
     c.restoreState()
-    logo(c, cx, cy - 66, 2 * ri - 70)
-    c.setFillColor(SAND); c.setFont("BodyB", 17)
-    c.drawCentredString(cx, cy - 98, "Local frozen pizza")
-    c.setFont("Body", 13); c.drawCentredString(cx, cy - 118, "Made in South Bend, Indiana")
     c.setStrokeColor(YELLOW); c.setLineWidth(3); c.circle(cx, cy, ri, fill=0, stroke=1)
 
 
