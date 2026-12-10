@@ -371,38 +371,68 @@ def circle(c):
 
 
 # ---------------------------------------------------------------- corner decal (drawn at 10 in)
+_CORNER_PHOTOS = {}
+
+
+def corner_photo(right):
+    """Square picture for the corner decal: the Bus filling the triangle, a soft dark fade along the long edge and a
+    darker pool in the right-angle corner for the words. Corner = bottom-left (or bottom-right when right=True)."""
+    if right not in _CORNER_PHOTOS:
+        src = Image.open(FONTS.parent / "static" / "web" / "img" / "photos" / "bus-trees.webp").convert("RGB")
+        box = (300, 240, 1024, 964) if right else (240, 200, 1024, 984)    # bus front toward the corner
+        S = 1024
+        im = src.crop(box).resize((S, S), Image.LANCZOS)
+        n = 256                                       # build the shading small, then smooth it up
+        mask = Image.new("L", (n, n))
+        px = mask.load()
+        for j in range(n):
+            v = 1 - (j + .5) / n                      # 0 at the bottom edge, 1 at the top
+            for i in range(n):
+                u = (i + .5) / n
+                if right:
+                    u = 1 - u                         # measure from the right-hand corner
+                edge = (1 - u - v) / 1.4142           # distance to the long edge (0..0.71)
+                a_edge = max(0.0, 1 - edge / .10) * .80
+                r = (u * u + v * v) ** .5
+                a_corner = max(0.0, min(1.0, (.62 - r) / .34)) * .88
+                px[i, j] = round(255 * max(a_edge, a_corner))
+        mask = mask.resize((S, S), Image.BICUBIC)
+        im = Image.composite(Image.new("RGB", (S, S), (36, 26, 21)), im, mask)
+        b = io.BytesIO(); im.save(b, "JPEG", quality=90)
+        _CORNER_PHOTOS[right] = b.getvalue()
+    return ImageReader(io.BytesIO(_CORNER_PHOTOS[right]))
+
+
 def corner(c, right=False):
-    """Right-angle triangle for the bottom corner of a door. Text runs along the long edge.
-    Bands, measured from the corner: photo to 380, ember stripe 380-388, soot logo band 388-465, red band 465-509."""
+    """Right-angle triangle for the bottom corner of a door: the Bus fills it, the words sit in the corner."""
     import math
     W = 10 * 72
-    H = W / math.sqrt(2)             # corner to long edge (509)
     X = (lambda x: W - x) if right else (lambda x: x)
-    PHOTO, LOGO, RIM = 380, 388, 465
 
-    def tri(d):                      # the part of the triangle within distance d of the corner
-        L = d * math.sqrt(2)
+    def tri(inset=0.0):              # the triangle, pulled in from the long edge by `inset`
+        L = W - inset * math.sqrt(2)
         p = c.beginPath(); p.moveTo(X(0), 0); p.lineTo(X(L), 0); p.lineTo(X(0), L); p.close()
         return p
-    c.setFillColor(RED); c.drawPath(tri(H), fill=1, stroke=0)
-    c.setFillColor(SOOT); c.drawPath(tri(RIM), fill=1, stroke=0)
-    c.setFillColor(EMBER); c.drawPath(tri(LOGO), fill=1, stroke=0)
-    c.saveState(); c.clipPath(tri(PHOTO), stroke=0, fill=0)
-    L = PHOTO * math.sqrt(2)
-    img = ImageReader(IMG("bus.jpg")); iw, ih = img.getSize()
-    h = L * 0.95; w = iw * h / ih
-    c.drawImage(img, -w * 0.40 if not right else W - w * 0.98, 0, w, h)   # bus door + front in the corner
+    c.saveState(); c.clipPath(tri(), stroke=0, fill=0)
+    c.drawImage(corner_photo(right), 0, 0, W, W)
     c.restoreState()
-
-    def along(d, draw):              # draw centred at distance d from the corner, parallel to the long edge
-        c.saveState()
-        c.translate(X(d / math.sqrt(2)), d / math.sqrt(2))
-        c.rotate(45 if right else -45)
-        draw()
-        c.restoreState()
+    # a thin red rim with a yellow pinstripe finishes the long edge
+    c.saveState()
+    p = c.beginPath(); L1, L2 = W, W - 14 * math.sqrt(2)
+    p.moveTo(X(L1), 0); p.lineTo(X(L2), 0); p.lineTo(X(0), L2); p.lineTo(X(0), L1); p.close()
+    c.setFillColor(RED); c.drawPath(p, fill=1, stroke=0)
+    c.setStrokeColor(YELLOW); c.setLineWidth(2.5)
+    L3 = W - 17 * math.sqrt(2)
+    c.line(X(L3), 0, X(0), L3)
+    c.restoreState()
+    # words in the corner
+    lw = 330
+    lx = 40 if not right else W - 40 - lw
+    h = logo(c, lx + lw / 2, 40, lw)
     c.setFillColor(YELLOW)
-    along(479, lambda: spaced(c, "NOW CARRYING", "Black", 22, 0, 0, .16, "center"))
-    along(400, lambda: logo(c, 0, 0, 420))
+    t = "NOW CARRYING"
+    tw = c.stringWidth(t, "Black", 21) + 21 * .16 * (len(t) - 1)
+    spaced(c, t, "Black", 21, lx + 4 if not right else lx + lw - 4 - tw, 40 + h + 14, .16)
 
 
 # ---------------------------------------------------------------- social post (1080 x 1080 JPG)
