@@ -26,6 +26,15 @@
     <div class="stat"><span class="stat__n">{{ t.sellers }}</span><span class="stat__l">sellers</span></div>
   </div>
 
+  <details class="vidbox"{% if t.sellers == 0 %} open{% endif %}>
+    <summary>Watch: how your sale works <span class="muted">(2 minutes)</span></summary>
+    <figure class="vid">
+      <video controls playsinline preload="none" poster="{% static 'web/video/raise-the-dough-walkthrough.jpg' %}" width="1280" height="720">
+        <source src="{% static 'web/video/raise-the-dough-walkthrough.mp4' %}" type="video/mp4">
+      </video>
+    </figure>
+  </details>
+
   <div class="cards3">
     <div class="card">
       <h2 class="h3">Invite your sellers</h2>

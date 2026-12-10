@@ -20,7 +20,7 @@ photos upright, drops camera data, shrinks - photos JPEG 1600 px, logos PNG 800 
 at /img/<pk>/ cached forever, a new upload = a new Picture). Used by Booking.photo (office Bookings & events form:
 upload / remove, shows on the event card) and Fundraiser.logo (coordinator dashboard "Your team logo" or office
 Fundraisers form; shows on order / join / seller / dashboard / import headers on a white tile, and at the top of
-the flyer's right panel - the panel tightens up, long team names cut to 2 lines). Site photos are static files.
+the flyer's right panel - the panel tightens up, long team names cut to 2 lines). Site photos are static files. Videos (Dec 9 2026): web/static/web/video/raise-the-dough-fast-cut.mp4 (Fundraising page, under How it works) and raise-the-dough-walkthrough.mp4 (coordinator dashboard, <details> box, open while the group has no sellers); faststart H.264, poster jpgs; whitenoise serves Range requests. Sources + scripts in the chat's /home/claude/vid (compose.py, hype.py); music = Adam's chosen track, no voiceover (he rejected the computer voices).
 
 Run locally: `NO_WHITENOISE=1 python3 manage.py runserver` / tests: `NO_WHITENOISE=1 TESTING=1 python3 manage.py test web`.
 `build.sh` (Render) = install, collectstatic, migrate, `setup_site` (settings row + first office login from
