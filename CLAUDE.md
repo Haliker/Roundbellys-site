@@ -101,7 +101,7 @@ photo NOT used until Adam confirms the parents' OK.
    - Emails (Nov 28 2026), `web/emails.py` + templates `web/email/` (plain text + simple HTML each): seller_welcome
      (parent gets seller page / order link / flyer on sign-up, on upload, or "Email it to the parent" on the dashboard),
      order_receipt (buyer, when they give an email - online or paper), seller_new_order (parent, online orders only),
-     coordinator_welcome (office: Fundraisers list action "Email the coordinator their dashboard link"), group_message
+     coordinator_welcome (office: Fundraisers list action "Email the coordinator their dashboard link"; attaches the How-To Guide PDF = web/static/web/guides/Raise-the-Dough-How-To-Guide.pdf via emails.ATTACH - re-export the guide doc to PDF and replace that file when the guide changes; dashboard video box also links it), group_message
      (dashboard "Email your families": presets open / last few days / pickup; one email per seller with their own links,
      reply-to the coordinator; sent in a background thread). Every email is logged in `EmailLog` (office "Email logs",
      with the full text); demo fundraisers NEVER send - logged as "demo". A failed email never breaks the page.

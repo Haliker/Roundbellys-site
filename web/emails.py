@@ -7,6 +7,7 @@ A failed email never stops the page that triggered it.
 import html as htmllib
 import logging
 import threading
+from pathlib import Path
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, get_connection
@@ -40,6 +41,12 @@ def _render(kind, ctx):
     return subject, text, html
 
 
+# Files that go out with an email, by kind. Coordinators get the How-To Guide (a PDF export of the guide doc;
+# replace the file to update it).
+GUIDE_PDF = Path(__file__).resolve().parent / "static" / "web" / "guides" / "Raise-the-Dough-How-To-Guide.pdf"
+ATTACH = {"coordinator_welcome": [GUIDE_PDF]}
+
+
 def _deliver(entries, connection=None):
     """entries = [(EmailLog, html, reply_to)]. Sends and records the result on each log row."""
     try:
@@ -56,6 +63,9 @@ def _deliver(entries, connection=None):
             msg = EmailMultiAlternatives(e_log.subject, e_log.body, settings.DEFAULT_FROM_EMAIL, [e_log.to],
                                          reply_to=[reply_to] if reply_to else None, connection=conn)
             msg.attach_alternative(html, "text/html")
+            for path in ATTACH.get(e_log.kind, []):
+                if path.exists():  # a missing file never stops the email
+                    msg.attach(path.name, path.read_bytes(), "application/pdf")
             try:
                 msg.send()
                 e_log.status = EmailLog.SENT

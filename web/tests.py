@@ -447,6 +447,10 @@ class EmailAndImportTest(TestCase):
         e = emails.coordinator_welcome(self.f, "https://roundbellyspizza.com")
         self.assertEqual(e.status, "sent")
         self.assertIn(f"https://roundbellyspizza.com/group/{self.f.token}/", mail.outbox[-1].body)
+        # the How-To Guide goes with it, and only with the coordinator's welcome
+        self.assertEqual([a[0] for a in mail.outbox[-1].attachments], ["Raise-the-Dough-How-To-Guide.pdf"])
+        self.assertTrue(mail.outbox[-1].attachments[0][1].startswith(b"%PDF"))
+        self.assertEqual(mail.outbox[-2].attachments, [])
 
     def test_demo_never_sends_but_logs(self):
         from .models import Seller
