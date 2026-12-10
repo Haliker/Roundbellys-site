@@ -150,7 +150,8 @@ photo NOT used until Adam confirms the parents' OK.
    triangle, logo turned 45 degrees along the long edge, "NOW CARRYING" above / "IN OUR FREEZER AISLE" below, thin red
    rim + yellow pinstripe = store_signs.corner_logo. Photo versions kept in corner() / CORNER_PHOTOS (bus, deluxe, oven)),
    social (1080 JPG "Now in the freezer aisle at <store>"). Only carried flavors/sizes show; price boxes blank (stores
-   set shelf prices). Site colors + flyer fonts; photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px
+   set shelf prices). Window cling top = web/flyer_img/bus-logo.jpg (Adam's pick, Dec 10: the share picture with the logo
+   already across the Bus, tagline cropped off; words centred below). Site colors + flyer fonts; other photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px
    wide - a bigger original would print sharper on the cling).
 5. ERP sync - the ERP (ch-erp, company RB) always starts the connection; the website never holds ERP credentials.
    Signed requests, scoped keys, ERP treats website data as untrusted drafts. Minors' contact info stays here.

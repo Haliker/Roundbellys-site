@@ -266,34 +266,46 @@ def cling(c, flavors, sizes):
     c.setFillColor(SOOT); c.rect(0, 0, W, H, fill=1, stroke=0)
     c.setFillColor(RED); c.rect(0, H - 64, W, 64, fill=1, stroke=0)
     c.setFillColor(YELLOW); spaced(c, "NOW AVAILABLE INSIDE", "Black", 26, W / 2, H - 43, .16, "center")
-    photo(c, 0, H - 64 - 470, W, 470, anchor=0.5)
-    y = H - 64 - 470
-    c.setFillColor(SOOT); c.rect(0, y - 104, W, 104, fill=1, stroke=0)
-    logo(c, W / 2, y - 84, 660)
-    y -= 104
+    # the Bus with the logo already across it (the website's share picture, tagline cropped off)
+    img = ImageReader(IMG("bus-logo.jpg")); iw, ih = img.getSize()
+    ph = W * ih / iw
+    c.drawImage(img, 0, H - 64 - ph, W, ph)
+    y = H - 64 - ph
     c.setFillColor(EMBER); c.rect(0, y - 10, W, 10, fill=1, stroke=0)
-    y -= 70
-    c.setFillColor(YELLOW); spaced(c, "FROM THE PIZZA BUS TO YOUR FREEZER", "BodyB", 24, 56, y, .14)
-    y -= 80
-    c.setFillColor(white); c.setFont("Black", 72)
-    c.drawString(56, y, "Now in our"); y -= 80
-    c.drawString(56, y, "freezer aisle"); y -= 48
-    c.setFillColor(SAND); c.setFont("Body", 25)
-    for ln in wrap(c, "Frozen pizza made in our USDA-inspected kitchen in South Bend, Indiana.", "Body", 25, W - 112):
-        c.drawString(56, y, ln); y -= 32
-    # flavor chips
-    y -= 26
-    x, ch, fs = 56, 46, 22
+    # words: centred between the picture and the bottom row, sized to fill
+    sub = wrap(c, "Made in our USDA-inspected kitchen in South Bend, Indiana.", "Body", 28, W - 112)
+    ch, fs, gap = 52, 25, 14
+    rows, x = 1, 56
     for f in flavors:
-        w = c.stringWidth(f["name"], "BodyB", fs) + 36
+        w = c.stringWidth(f["name"], "BodyB", fs) + 40
         if x + w > W - 56:
-            x, y = 56, y - ch - 12
-        pill(c, x, y - ch + 12, w, ch, EMBER)
-        c.setFillColor(white); c.setFont("BodyB", fs); c.drawString(x + 18, y - ch + 12 + 15, f["name"])
-        x += w + 12
-    y -= ch + 26
-    if "gf" in sizes:
-        c.setFillColor(YELLOW); c.setFont("BodyB", 23); c.drawString(56, y, 'Gluten-free crust available (12")')
+            rows, x = rows + 1, 56
+        x += w + gap
+    gf = "gf" in sizes
+    block = 26 + 30 + 2 * 96 + 18 + 36 * len(sub) + 34 + rows * ch + (rows - 1) * gap + (48 if gf else 0)
+    top, bottom = y - 10, 130
+    y = top - max(40, (top - bottom - block) / 2) - 26
+    c.setFillColor(YELLOW); spaced(c, "FROM THE PIZZA BUS TO YOUR FREEZER", "BodyB", 26, 56, y, .14)
+    y -= 30 + 86
+    c.setFillColor(white); c.setFont("Black", 92)
+    c.drawString(56, y, "Now in our"); y -= 96
+    c.drawString(56, y, "freezer aisle"); y -= 18 + 36
+    c.setFillColor(SAND); c.setFont("Body", 28)
+    for ln in sub:
+        c.drawString(56, y, ln); y -= 36
+    y -= 34 - 36 + 8
+    # flavor chips (y = top of the first row)
+    x = 56
+    for f in flavors:
+        w = c.stringWidth(f["name"], "BodyB", fs) + 40
+        if x + w > W - 56:
+            x, y = 56, y - ch - gap
+        pill(c, x, y - ch, w, ch, EMBER)
+        c.setFillColor(white); c.setFont("BodyB", fs); c.drawString(x + 20, y - ch + 17, f["name"])
+        x += w + gap
+    y -= ch + 40
+    if gf:
+        c.setFillColor(YELLOW); c.setFont("BodyB", 26); c.drawString(56, y, 'Gluten-free crust available (12")')
     # bottom row
     c.setFillColor(SAND); c.setFont("BodyB", 22); c.drawString(56, 66, SITE)
     t = "LOOK FOR US INSIDE"
