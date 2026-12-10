@@ -157,17 +157,17 @@ def size_line(sizes):
 def poster(c, flavors, sizes):
     W, H = letter
     c.setFillColor(CREAM); c.rect(0, 0, W, H, fill=1, stroke=0)
-    photo(c, 0, H - 200, W, 200, anchor=0.85)
-    c.setFillColor(SOOT); c.rect(0, H - 264, W, 64, fill=1, stroke=0)
-    logo(c, W / 2, H - 256, 384)
-    c.setFillColor(YELLOW); c.rect(0, H - 270, W, 6, fill=1, stroke=0)
+    img = ImageReader(IMG("bus-logo.jpg")); iw, ih = img.getSize()     # the Bus with the logo across it
+    ph = W * ih / iw
+    c.drawImage(img, 0, H - ph, W, ph)
+    c.setFillColor(YELLOW); c.rect(0, H - ph - 6, W, 6, fill=1, stroke=0)
     # pill on the photo
     t = "NOW IN OUR FREEZER AISLE"
     pw = c.stringWidth(t, "BodyB", 13) + 13 * .14 * len(t) + 36
     pill(c, 36, H - 66, pw, 32, RED); c.setFillColor(YELLOW)
     spaced(c, t, "BodyB", 13, 54, H - 55, .14)
 
-    y = H - 298
+    y = H - ph - 32
     c.setFillColor(RED); spaced(c, "NOW CARRYING", "BodyB", 15, 48, y, .2)
     y -= 40
     c.setFillColor(INK); c.setFont("Black", 36); c.drawString(48, y, "Local frozen pizza")
@@ -498,12 +498,10 @@ def _font(name, size):
 def social(store, flavors, sizes):
     S = 1080
     im = Image.new("RGB", (S, S), "#241a15")
-    bus = Image.open(IMG("bus.jpg")).convert("RGB")
-    ph = 560
-    scale = S / bus.width
-    bus = bus.resize((S, round(bus.height * scale)), Image.LANCZOS)
-    top = max(0, (bus.height - ph) // 2)
-    im.paste(bus.crop((0, top, S, top + ph)), (0, 0))
+    bus = Image.open(IMG("bus-logo.jpg")).convert("RGB")         # the Bus with the logo already across it
+    bus = bus.resize((S, round(bus.height * S / bus.width)), Image.LANCZOS)
+    ph = bus.height
+    im.paste(bus, (0, 0))
     d = ImageDraw.Draw(im)
     # "NOW IN STOCK" pill on the photo
     f = _font("ArchivoBlack-Regular.ttf", 30)
@@ -512,21 +510,14 @@ def social(store, flavors, sizes):
     d.rounded_rectangle((48, 44, 48 + tw + 64, 44 + 64), radius=32, fill="#f6b400")
     d.text((48 + 32, 44 + 32), t, font=f, fill="#1b1714", anchor="lm")
     d.rectangle((0, ph, S, ph + 12), fill="#ff7a1a")
-    lg = Image.open(IMG("logo.png")).convert("RGBA")
-    lw = 860
-    lg = lg.resize((lw, round(lg.height * lw / lg.width)), Image.LANCZOS)
-    im.paste(lg, ((S - lw) // 2, ph + 50), lg)
-    y = ph + 50 + lg.height + 44
-    kick = _font("Carlito-Bold.ttf", 30)
-    d.text((S // 2, y), "NOW IN THE FREEZER AISLE AT", font=kick, fill="#f6b400", anchor="mm")
-    y += 62
+    # words, centred in the space below the picture
+    kick = _font("Carlito-Bold.ttf", 36)
     name = re.sub(r"\s+", " ", store.business).strip()
-    size = 70
-    while size > 34 and d.textlength(name, font=_font("ArchivoBlack-Regular.ttf", size)) > S - 120:
+    size = 84
+    while size > 40 and d.textlength(name, font=_font("ArchivoBlack-Regular.ttf", size)) > S - 120:
         size -= 2
-    d.text((S // 2, y), name, font=_font("ArchivoBlack-Regular.ttf", size), fill="#ffffff", anchor="mm")
-    y += 72
-    body = _font("Carlito-Regular.ttf", 30)
+    big = _font("ArchivoBlack-Regular.ttf", size)
+    body = _font("Carlito-Regular.ttf", 36)
     lines, cur = [], ""
     for w in [f["name"] for f in flavors]:
         x = f"{cur} · {w}" if cur else w
@@ -537,8 +528,15 @@ def social(store, flavors, sizes):
     lines.append(cur)
     if "gf" in sizes:
         lines.append('Gluten-free crust available (12")')
-    for ln in lines[:4]:
-        d.text((S // 2, y), ln, font=body, fill="#f3dcc0", anchor="mm"); y += 40
+    lines = lines[:4]
+    block = 40 + 30 + size + 40 + 48 * len(lines)
+    y = ph + 12 + (S - ph - 12 - block) / 2
+    d.text((S // 2, y + 20), "NOW IN THE FREEZER AISLE AT", font=kick, fill="#f6b400", anchor="mm")
+    y += 40 + 30
+    d.text((S // 2, y + size / 2), name, font=big, fill="#ffffff", anchor="mm")
+    y += size + 40
+    for ln in lines:
+        d.text((S // 2, y + 18), ln, font=body, fill="#f3dcc0", anchor="mm"); y += 48
     out = io.BytesIO()
     im.save(out, "JPEG", quality=90)
     return out.getvalue()
