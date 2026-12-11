@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:web_wholesalecustomer_changelist' %}">Wholesale customers</a> &rsaquo; <a href="{{ edit_link }}">{{ original.business }}</a> &rsaquo; Email sign proofs</div>{% endblock %}
+{% block content %}
+<p>Their signs list: <strong>{{ flavors|join:", " }}</strong>{% if gf %} + gluten-free crust{% endif %}.
+  Wrong? <a href="{{ edit_link }}">Change what they carry</a> first (In-store signs).</p>
+<form method="post">{% csrf_token %}
+  <fieldset class="module aligned">
+  {% for f in form %}
+    <div class="form-row"><div>
+      <label class="required" for="{{ f.id_for_label }}">{{ f.label }}</label>
+      {{ f }}{% if f.errors %}<ul class="errorlist">{% for e in f.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </div></div>
+  {% endfor %}
+  </fieldset>
+  <div class="submit-row"><input type="submit" class="default" value="Send the email"> <a href="{{ edit_link }}" class="closelink">Cancel</a></div>
+</form>
+{% endblock %}

@@ -398,6 +398,7 @@ class EmailLog(models.Model):
              ("payment_received", "Payment thank-you to customer"), ("office_payment", "Payment alert to office"),
              ("ws_invite", "Wholesale login invite"), ("ws_reset", "Wholesale password reset"),
              ("ws_order", "Wholesale order confirmation"), ("ws_office_order", "Wholesale order alert to office"),
+             ("ws_signs", "In-store sign proofs to store"),
              ("quote_sent", "Catering quote to customer"), ("quote_approved", "Quote approved alert to office")]
     kind = models.CharField(max_length=24, choices=KINDS)
     to = models.EmailField()

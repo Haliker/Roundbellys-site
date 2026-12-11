@@ -26,6 +26,8 @@ INK, SOOT = HexColor("#1b1714"), HexColor("#241a15")
 CREAM, TAN, MUTED, SAND = HexColor("#fbf3e4"), HexColor("#ecd9b8"), HexColor("#5a4a3e"), HexColor("#f3dcc0")
 SIZE_LABEL = {"10": '10"', "12": '12"', "gf": 'Gluten-free 12"'}
 SITE = "roundbellyspizza.com"
+# what "Email sign proofs" ticks by default (the 10 in sign-shop corner is left off; the print-yourself sheet goes)
+PROOF_KINDS = ("poster", "door", "cling", "circle", "corner_sheet", "social")
 CLING_IN = (8, 12)  # window cling size in inches (keep it 2:3)
 DOOR_IN = (5, 7)    # freezer door sticker, inches (keep it 5:7)
 CIRCLE_IN = 8       # round cling diameter, inches

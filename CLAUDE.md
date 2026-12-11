@@ -153,7 +153,11 @@ photo NOT used until Adam confirms the parents' OK.
    rim + yellow pinstripe = store_signs.corner_logo. Photo versions kept in corner() / CORNER_PHOTOS (bus, deluxe, oven)),
    corner_sheet (Letter PDF to print yourself on laser static cling, e.g. Avery 22844 white: two 8 in corner_logo decals
    per page forming a square that shares the diagonal cut, 2nd one upside down; page 1 left, page 2 right),
-   social (1080 JPG "Now in the freezer aisle at <store>"). Only carried flavors/sizes show; price boxes blank (stores
+   social (1080 JPG "Now in the freezer aisle at <store>").
+   Email sign proofs (Dec 11): office store page button "Email sign proofs to the store" (also a list action - one store
+   -> the page, several -> sent with no note) -> /office/web/wholesalecustomer/<pk>/email-signs/ (to, note, which
+   signs; default store_signs.PROOF_KINDS = all but the 10 in sign-shop corner) -> emails.wholesale_signs, kind
+   "ws_signs", files attached (emails.send(files=...), ~3 MB), reply-to OFFICE_EMAIL, logged in Email logs. Only carried flavors/sizes show; price boxes blank (stores
    set shelf prices). Window cling, poster and social post tops = web/flyer_img/bus-logo.jpg (Adam's pick, Dec 10: the share picture with the logo
    already across the Bus, tagline cropped off; words centred below). Site colors + flyer fonts; other photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px
    wide - a bigger original would print sharper on the cling).

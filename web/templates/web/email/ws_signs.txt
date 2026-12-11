@@ -1,0 +1,15 @@
+Hi{% if c.contact %} {{ c.contact }}{% endif %},
+
+{% if note %}{{ note }}
+
+{% endif %}Attached are proofs of your Roundbelly's in-store signs. They list the pizzas you carry: {{ flavors|join:", " }}{% if gf %} (gluten-free crust too){% endif %}. Price spots are left blank so you can set your own.
+
+{% for i in items %}- {{ i.title }} ({{ i.file }}): {{ i.about }}
+{% endfor %}
+You can download these any time from your wholesale login under Signs & posters:
+{{ signs_link }}
+
+Want a different flavor list or something changed? Just reply to this email.
+
+Thanks,
+Roundbelly's Pizza

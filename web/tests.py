@@ -1096,3 +1096,43 @@ class StoreSignsTest(TestCase):
         self.assertEqual(self.client.get(reverse("web:ws_sign_file", args=["nope"])).status_code, 404)
         self.other.refresh_from_db()
         self.assertEqual(len(self.other.carries_flavors), 7)      # untouched
+
+
+class SignProofsEmailTest(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from .models import WholesaleCustomer
+        self.office = User.objects.create_superuser("office2", "o2@example.com", "pw")
+        self.c = WholesaleCustomer.objects.create(business="Corner Market", contact="Sam", email="sam@cornermarket.com",
+                                                  carries_flavors=["pepperoni", "deluxe"], carries_sizes=["12"])
+
+    def test_office_emails_the_proofs_with_the_signs_attached(self):
+        from django.core import mail
+        from .models import EmailLog
+        self.client.force_login(self.office)
+        url = reverse("admin:web_wholesalecustomer_signs_email", args=[self.c.pk])
+        r = self.client.get(url)
+        self.assertContains(r, "Pepperoni, Deluxe")
+        self.assertContains(r, "Thanks for carrying")
+        r = self.client.post(url, {"to": "buyer@cornermarket.com", "note": "Here you go, Sam!",
+                                   "kinds": ["poster", "door", "social"]})
+        self.assertRedirects(r, reverse("admin:web_wholesalecustomer_change", args=[self.c.pk]))
+        self.assertEqual(len(mail.outbox), 1)
+        m = mail.outbox[0]
+        self.assertEqual(m.to, ["buyer@cornermarket.com"])
+        self.assertIn("Here you go, Sam!", m.body)
+        self.assertIn("Pepperoni, Deluxe", m.body)
+        names = [a[0] for a in m.attachments]
+        self.assertEqual(names, ["Roundbellys-poster.pdf", "Roundbellys-freezer-door-sticker.pdf",
+                                 "Roundbellys-social-post.jpg"])
+        self.assertEqual(EmailLog.objects.get().kind, "ws_signs")
+
+    def test_list_action_opens_the_page_for_one_store(self):
+        self.client.force_login(self.office)
+        r = self.client.post(reverse("admin:web_wholesalecustomer_changelist"),
+                             {"action": "email_sign_proofs", "_selected_action": [self.c.pk]})
+        self.assertRedirects(r, reverse("admin:web_wholesalecustomer_signs_email", args=[self.c.pk]))
+
+    def test_needs_an_office_login(self):
+        r = self.client.get(reverse("admin:web_wholesalecustomer_signs_email", args=[self.c.pk]))
+        self.assertEqual(r.status_code, 302)

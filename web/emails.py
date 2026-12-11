@@ -48,24 +48,28 @@ ATTACH = {"coordinator_welcome": [GUIDE_PDF]}
 
 
 def _deliver(entries, connection=None):
-    """entries = [(EmailLog, html, reply_to)]. Sends and records the result on each log row."""
+    """entries = [(EmailLog, html, reply_to)] or [(EmailLog, html, reply_to, files)] where files = [(name, bytes,
+    content type)]. Sends and records the result on each log row."""
     try:
         conn = connection or get_connection()
         conn.open()
     except Exception as e:  # noqa: BLE001
         log.exception("Email connection failed")
-        for e_log, _h, _r in entries:
+        for e_log, *_ in entries:
             e_log.status, e_log.error = EmailLog.FAILED, f"Couldn't connect to the mail server: {e}"[:300]
             e_log.save(update_fields=["status", "error"])
         return
     try:
-        for e_log, html, reply_to in entries:
+        for entry in entries:
+            e_log, html, reply_to = entry[:3]
             msg = EmailMultiAlternatives(e_log.subject, e_log.body, settings.DEFAULT_FROM_EMAIL, [e_log.to],
                                          reply_to=[reply_to] if reply_to else None, connection=conn)
             msg.attach_alternative(html, "text/html")
             for path in ATTACH.get(e_log.kind, []):
                 if path.exists():  # a missing file never stops the email
                     msg.attach(path.name, path.read_bytes(), "application/pdf")
+            for name, data, ctype in (entry[3] if len(entry) > 3 else []):
+                msg.attach(name, data, ctype)
             try:
                 msg.send()
                 e_log.status = EmailLog.SENT
@@ -88,13 +92,13 @@ def _prepare(kind, to, ctx, fundraiser=None, reply_to=""):
     return e_log, html, reply_to, demo
 
 
-def send(kind, to, ctx, fundraiser=None, reply_to=""):
-    """One email, sent now. Returns the EmailLog row (status sent / failed / demo)."""
+def send(kind, to, ctx, fundraiser=None, reply_to="", files=None):
+    """One email, sent now (files = [(name, bytes, content type)] attached). Returns the EmailLog row."""
     if not to:
         return None
     e_log, html, reply_to, demo = _prepare(kind, to, ctx, fundraiser, reply_to)
     if not demo:
-        _deliver([(e_log, html, reply_to)])
+        _deliver([(e_log, html, reply_to, files or [])])
     return e_log
 
 
@@ -230,6 +234,22 @@ def wholesale_order(order, base):
            "office_link": base + reverse("admin:web_wholesaleorder_change", args=[order.pk])}
     send("ws_order", order.customer.email, ctx, reply_to=settings.OFFICE_EMAIL)
     send("ws_office_order", settings.OFFICE_EMAIL, ctx, reply_to=order.customer.email)
+
+
+def wholesale_signs(customer, base, to, note, kinds):
+    """Proofs of a store's in-store signs (made for what they carry), attached, with a note from the office."""
+    from . import store_signs
+    files, items = [], []
+    for k in kinds:
+        data, ctype, fname = store_signs.make(k, customer)
+        files.append((fname, data, ctype))
+        title, about, _ = store_signs.KINDS[k]
+        items.append({"title": title, "about": about, "file": fname})
+    flavors, sizes = store_signs.carried(customer)
+    return send("ws_signs", to, {
+        "c": customer, "note": note, "items": items, "flavors": [f["name"] for f in flavors],
+        "gf": "gf" in sizes, "signs_link": url(base, "web:ws_signs"), "login": url(base, "web:ws_login")},
+        reply_to=settings.OFFICE_EMAIL, files=files)
 
 
 # ---------------------------------------------------------------- catering quotes

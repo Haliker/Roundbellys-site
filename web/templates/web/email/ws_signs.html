@@ -1,0 +1,12 @@
+{% extends "web/email/_base.html" %}
+{% block body %}
+<p style="margin-top:0;">Hi{% if c.contact %} {{ c.contact }}{% endif %},</p>
+{% if note %}<div>{{ note|linebreaks }}</div>{% endif %}
+<p>Attached are proofs of your Roundbelly's in-store signs. They list the pizzas you carry: <strong>{{ flavors|join:", " }}</strong>{% if gf %} (gluten-free crust too){% endif %}. Price spots are left blank so you can set your own.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0;background:#f3ede4;border-radius:6px;"><tr><td style="padding:12px 16px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;">
+{% for i in items %}<strong>{{ i.title }}</strong> - {{ i.about }}<br>{% endfor %}
+</td></tr></table>
+{% include "web/email/_button.html" with href=signs_link label="See your signs online" %}
+<p>Want a different flavor list or something changed? Just reply to this email.</p>
+<p>Thanks,<br>Roundbelly's Pizza</p>
+{% endblock %}

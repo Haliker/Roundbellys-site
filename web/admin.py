@@ -3,6 +3,7 @@ from datetime import timedelta
 from django import forms
 from django.utils.safestring import mark_safe
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -485,6 +486,27 @@ def invite_stores(modeladmin, request, queryset):
             messages.error(request, f"The invite to {c.email} failed: {e.error}")
 
 
+@admin.action(description="Email sign proofs to the store")
+def email_sign_proofs(modeladmin, request, queryset):
+    if queryset.count() == 1:
+        return redirect("admin:web_wholesalecustomer_signs_email", queryset.first().pk)
+    from . import emails, store_signs
+    base = emails.base_url(request)
+    for c in queryset:
+        e = emails.wholesale_signs(c, base, c.email, "", list(store_signs.PROOF_KINDS))
+        if e and e.status == EmailLog.SENT:
+            messages.success(request, f"Sign proofs emailed to {c.business} ({c.email}).")
+        else:
+            messages.error(request, f"Sign proofs to {c.business} failed: {getattr(e, 'error', 'no email address')}")
+
+
+class SignProofsForm(forms.Form):
+    to = forms.EmailField(label="Send to")
+    note = forms.CharField(label="Your note (top of the email)", required=False,
+                           widget=forms.Textarea(attrs={"rows": 4, "cols": 70}))
+    kinds = forms.MultipleChoiceField(label="Signs to attach", widget=forms.CheckboxSelectMultiple)
+
+
 class WholesaleCustomerForm(forms.ModelForm):
     carries_flavors = forms.MultipleChoiceField(label="Flavors they carry", choices=FLAVOR_CHOICES, required=False,
                                                 widget=forms.CheckboxSelectMultiple,
@@ -504,7 +526,7 @@ class WholesaleCustomerAdmin(admin.ModelAdmin):
     list_filter = ["active"]
     search_fields = ["business", "contact", "email", "phone"]
     inlines = [WholesalePriceInline]
-    actions = [invite_stores]
+    actions = [invite_stores, email_sign_proofs]
     readonly_fields = ["login", "invited_at", "signs"]
     fieldsets = [
         (None, {"fields": ["business", "contact", "email", "phone", "address", "delivery_notes", "active"]}),
@@ -534,14 +556,44 @@ class WholesaleCustomerAdmin(admin.ModelAdmin):
         from .store_signs import KINDS
         if not obj or not obj.pk:
             return "Save the store first."
-        return format_html_join(" ", '<a class="button" href="{}" target="_blank">{}</a>',
-                                ((reverse("admin:web_wholesalecustomer_sign", args=[obj.pk, k]), t)
-                                 for k, (t, _, _) in KINDS.items()))
+        opens = format_html_join(" ", '<a class="button" href="{}" target="_blank">{}</a>',
+                                 ((reverse("admin:web_wholesalecustomer_sign", args=[obj.pk, k]), t)
+                                  for k, (t, _, _) in KINDS.items()))
+        return format_html('{}<p style="margin-top:12px"><a class="button default" href="{}">Email sign proofs to the '
+                           'store</a></p>', opens, reverse("admin:web_wholesalecustomer_signs_email", args=[obj.pk]))
 
     def get_urls(self):
         from django.urls import path
         return [path("<int:pk>/sign/<str:kind>/", self.admin_site.admin_view(self.sign_view),
-                     name="web_wholesalecustomer_sign")] + super().get_urls()
+                     name="web_wholesalecustomer_sign"),
+                path("<int:pk>/email-signs/", self.admin_site.admin_view(self.signs_email_view),
+                     name="web_wholesalecustomer_signs_email")] + super().get_urls()
+
+    def signs_email_view(self, request, pk):
+        from django.template.response import TemplateResponse
+        from . import emails, store_signs
+        c = get_object_or_404(WholesaleCustomer, pk=pk)
+        if not self.has_change_permission(request, c):
+            raise PermissionDenied
+        choices = [(k, store_signs.KINDS[k][0]) for k in store_signs.KINDS]
+        initial = {"to": c.email, "kinds": list(store_signs.PROOF_KINDS),
+                   "note": f"Thanks for carrying Roundbelly's! Here are some signs to let your shoppers know."}
+        form = SignProofsForm(request.POST or None, initial=initial)
+        form.fields["kinds"].choices = choices
+        if request.method == "POST" and form.is_valid():
+            e = emails.wholesale_signs(c, emails.base_url(request), form.cleaned_data["to"], form.cleaned_data["note"],
+                                       form.cleaned_data["kinds"])
+            if e and e.status == EmailLog.SENT:
+                messages.success(request, f"Sign proofs emailed to {form.cleaned_data['to']}.")
+            else:
+                messages.error(request, f"The email failed: {getattr(e, 'error', '')} (it's saved under Email logs).")
+            return redirect("admin:web_wholesalecustomer_change", c.pk)
+        flavors, sizes = store_signs.carried(c)
+        return TemplateResponse(request, "admin/web/wholesalecustomer/signs_email.html", {
+            **self.admin_site.each_context(request), "opts": self.model._meta, "original": c, "form": form,
+            "title": f"Email sign proofs to {c.business}", "flavors": [f["name"] for f in flavors],
+            "gf": "gf" in sizes,
+            "edit_link": reverse("admin:web_wholesalecustomer_change", args=[c.pk])})
 
     def sign_view(self, request, pk, kind):
         from .wholesale import sign_response
