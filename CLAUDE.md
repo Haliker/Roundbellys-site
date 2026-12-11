@@ -150,6 +150,8 @@ photo NOT used until Adam confirms the parents' OK.
    triangle, CORNER_IN, page 1 bottom-left / page 2 bottom-right; LOGO ONLY (Adam, Dec 10: photos get chopped by a triangle) - dark
    triangle, logo turned 45 degrees along the long edge, "NOW CARRYING" above / "IN OUR FREEZER AISLE" below, thin red
    rim + yellow pinstripe = store_signs.corner_logo. Photo versions kept in corner() / CORNER_PHOTOS (bus, deluxe, oven)),
+   corner_sheet (Letter PDF to print yourself on laser static cling, e.g. Avery 22844 white: two 8 in corner_logo decals
+   per page forming a square that shares the diagonal cut, 2nd one upside down; page 1 left, page 2 right),
    social (1080 JPG "Now in the freezer aisle at <store>"). Only carried flavors/sizes show; price boxes blank (stores
    set shelf prices). Window cling, poster and social post tops = web/flyer_img/bus-logo.jpg (Adam's pick, Dec 10: the share picture with the logo
    already across the Bus, tagline cropped off; words centred below). Site colors + flyer fonts; other photo = web/flyer_img/bus.jpg (crop of bus-trees.webp, only 1024 px

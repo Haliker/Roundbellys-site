@@ -38,6 +38,9 @@ KINDS = {
     "circle": ("Round window cling", "8 in circle with the Pizza Bus. Send to a sign shop.", "Roundbellys-round-cling.pdf"),
     "corner": ("Door corner decal", "10 in triangle for the bottom corner of a door or window. Page 1 = left corner, "
                "page 2 = right corner.", "Roundbellys-corner-decal.pdf"),
+    "corner_sheet": ("Corner decals to print yourself", "Two 8 in corner decals per letter sheet, for laser-printer "
+                     "static cling (e.g. Avery 22844 white). Page 1 = left corners, page 2 = right corners.",
+                     "Roundbellys-corner-decals-print-yourself.pdf"),
     "social": ("Social post", "Square picture for Facebook or Instagram.", "Roundbellys-social-post.jpg"),
 }
 
@@ -75,6 +78,11 @@ def make(kind, store):
         c.showPage()
         c.scale(CORNER_IN / 10, CORNER_IN / 10)
         corner_logo(c, right=True)
+    elif kind == "corner_sheet":
+        c = canvas.Canvas(buf, pagesize=letter)
+        corner_sheet(c, right=False)
+        c.showPage()
+        corner_sheet(c, right=True)
     elif kind == "cling":
         c = canvas.Canvas(buf, pagesize=(CLING_IN[0] * 72, CLING_IN[1] * 72))
         c.scale(CLING_IN[0] / 12, CLING_IN[0] / 12)   # laid out at 12 x 18 in, printed at the size below (same shape)
@@ -452,6 +460,41 @@ def corner_logo(c, right=False):
     along(338, lambda: logo(c, 0, 0, 520))
     c.setFillColor(SAND)
     along(302, lambda: spaced(c, "IN OUR FREEZER AISLE", "BodyB", 17, 0, 0, .14, "center"))
+
+
+def corner_sheet(c, right=False):
+    """Two 8 in corner decals on one Letter page. They fit together as a square and share the diagonal cut;
+    the second one is printed upside down (turn it round after cutting)."""
+    W, H = letter
+    side = 8 * 72
+    x0, y0 = (W - side) / 2, H - 36 - side
+    for flip in (False, True):
+        c.saveState()
+        if flip:
+            c.translate(x0 + side, y0 + side); c.rotate(180)
+        else:
+            c.translate(x0, y0)
+        c.scale(side / 720, side / 720)
+        corner_logo(c, right=right)
+        c.restoreState()
+    # cut guides: thin line on the shared diagonal + corner marks outside the square
+    c.setStrokeColor(HexColor("#bbbbbb")); c.setLineWidth(.5)
+    if right:
+        c.line(x0, y0, x0 + side, y0 + side)
+    else:
+        c.line(x0 + side, y0, x0, y0 + side)
+    for cx_, cy_ in ((x0, y0), (x0 + side, y0), (x0, y0 + side), (x0 + side, y0 + side)):
+        sx = -1 if cx_ == x0 else 1
+        sy = -1 if cy_ == y0 else 1
+        c.line(cx_ + sx * 4, cy_, cx_ + sx * 16, cy_)
+        c.line(cx_, cy_ + sy * 4, cx_, cy_ + sy * 16)
+    c.setFillColor(MUTED); c.setFont("Body", 10)
+    side_name = "RIGHT-hand" if right else "LEFT-hand"
+    for i, ln in enumerate([
+            f"{side_name} door corners (2). Cut out the square, then cut along the diagonal line.",
+            "Print at Actual size / 100% (not \"fit to page\") on WHITE static cling made for laser printers.",
+            "Feed one sheet at a time through the manual / bypass tray."]):
+        c.drawCentredString(W / 2, y0 - 40 - 14 * i, ln)
 
 
 def corner(c, right=False, which=None):
