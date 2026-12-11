@@ -3,7 +3,8 @@
 Each sign lists only the flavors (and sizes) that store carries - WholesaleCustomer.carries_flavors / carries_sizes,
 set in the office (Wholesale customers) or by the store on /wholesale/signs/.
   poster   - Letter 8.5x11 PDF (door, end cap, bulletin board)
-  shelf    - Letter landscape PDF: two 5.5x8.5 shelf talkers to cut apart (freezer door / shelf)
+  door     - 5x7 in static cling for the outside of the freezer door (signs with the pizzas always end up on
+             a freezer door: no paper, no price boxes - the store's own tags are inside)
   cling    - 8x12 in PDF for a sign shop (CLING_IN) (static cling or window film)
   social   - 1080x1080 JPG for the store's Facebook / Instagram ("Now at <store>")
 Prices are left blank: every store sets its own shelf price. Colors and fonts = the website's (the Bus).
@@ -13,7 +14,7 @@ import re
 
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib.colors import HexColor, white
-from reportlab.lib.pagesizes import landscape, letter
+from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
@@ -26,11 +27,13 @@ CREAM, TAN, MUTED, SAND = HexColor("#fbf3e4"), HexColor("#ecd9b8"), HexColor("#5
 SIZE_LABEL = {"10": '10"', "12": '12"', "gf": 'Gluten-free 12"'}
 SITE = "roundbellyspizza.com"
 CLING_IN = (8, 12)  # window cling size in inches (keep it 2:3)
+DOOR_IN = (5, 7)    # freezer door cling, inches (keep it 5:7)
 CIRCLE_IN = 8       # round cling diameter, inches
 CORNER_IN = 10      # corner decal: length of each straight edge, inches
 KINDS = {
     "poster": ("Store poster", "Letter size (8.5 x 11). Print it on any printer.", "Roundbellys-poster.pdf"),
-    "shelf": ("Shelf talkers", "Two 5.5 x 8.5 cards on one sheet. Print, cut on the dashed line.", "Roundbellys-shelf-talkers.pdf"),
+    "door": ("Freezer door cling", "5 x 7 in static cling for the outside of the freezer door, right in front of the "
+             "pizzas. Send to a sign shop.", "Roundbellys-freezer-door-cling.pdf"),
     "cling": ("Window cling", "8 x 12 in. Send this file to a sign shop or online printer.", "Roundbellys-window-cling.pdf"),
     "circle": ("Round window cling", "8 in circle with the Pizza Bus. Send to a sign shop.", "Roundbellys-round-cling.pdf"),
     "corner": ("Door corner decal", "10 in triangle for the bottom corner of a door or window. Page 1 = left corner, "
@@ -57,9 +60,10 @@ def make(kind, store):
     if kind == "poster":
         c = canvas.Canvas(buf, pagesize=letter)
         poster(c, flavors, sizes)
-    elif kind == "shelf":
-        c = canvas.Canvas(buf, pagesize=landscape(letter))
-        shelf(c, flavors, sizes)
+    elif kind == "door":
+        c = canvas.Canvas(buf, pagesize=(DOOR_IN[0] * 72, DOOR_IN[1] * 72))
+        c.scale(DOOR_IN[0] / 5, DOOR_IN[0] / 5)   # laid out at 5 x 7 in
+        door(c, flavors, sizes)
     elif kind == "circle":
         c = canvas.Canvas(buf, pagesize=(CIRCLE_IN * 72, CIRCLE_IN * 72))
         c.scale(CIRCLE_IN / 8, CIRCLE_IN / 8)
@@ -215,49 +219,41 @@ def poster(c, flavors, sizes):
     price_boxes(c, sizes, W - 36 - bw, 16, bw, 64)
 
 
-# ---------------------------------------------------------------- shelf talkers (two 5.5 x 8.5 on Letter landscape)
-def talker(c, x0, flavors, sizes):
-    W, H = 396, 612
-    c.setFillColor(white); c.rect(x0, 0, W, H, fill=1, stroke=0)
-    c.setStrokeColor(RED); c.setLineWidth(10); c.rect(x0 + 18, 18, W - 36, H - 36, fill=0, stroke=1)
-    inner_l, inner_w = x0 + 23, W - 46
-    c.setFillColor(SOOT); c.rect(inner_l, H - 23 - 66, inner_w, 66, fill=1, stroke=0)
-    logo(c, x0 + W / 2, H - 23 - 52, inner_w - 40)
-    cx = x0 + W / 2
-    y = H - 135
+# ---------------------------------------------------------------- freezer door cling (5 x 7 in)
+def door(c, flavors, sizes):
+    W, H = 5 * 72, 7 * 72
+    cx = W / 2
+    c.setFillColor(RED); c.rect(0, 0, W, H, fill=1, stroke=0)
+    c.setFillColor(SOOT); c.roundRect(10, 10, W - 20, H - 20, 10, fill=1, stroke=0)
+    lh = logo(c, cx, H - 30 - 40, W - 70)
+    y = H - 30 - 40 - 34
     t = "NEW HERE!"
-    pw = c.stringWidth(t, "Black", 16) + 16 * .12 * len(t) + 40
-    pill(c, cx - pw / 2, y - 9, pw, 32, YELLOW)
-    c.setFillColor(INK); spaced(c, t, "Black", 16, cx, y, .12, "center")
+    pw = c.stringWidth(t, "Black", 15) + 15 * .12 * (len(t) - 1) + 40
+    pill(c, cx - pw / 2, y - 9, pw, 30, YELLOW)
+    c.setFillColor(INK); spaced(c, t, "Black", 15, cx, y, .12, "center")
     y -= 40
-    c.setFillColor(RED); spaced(c, "LOCAL FROZEN PIZZA", "BodyB", 12, cx, y, .16, "center")
-    y -= 34
-    c.setFillColor(INK); c.setFont("Black", 26); c.drawCentredString(cx, y, "Made in South Bend")
-    y -= 30
+    c.setFillColor(white); c.setFont("Black", 25); c.drawCentredString(cx, y, "Local frozen pizza")
+    y -= 20
+    c.setFillColor(SAND); c.setFont("Body", 12.5); c.drawCentredString(cx, y, "Made in South Bend, Indiana")
+    # flavors, centred in the space above the bottom band
     names = [f["name"] for f in flavors]
-    size = 20 if len(names) <= 3 else 17 if len(names) <= 5 else 15
-    lead = size + 8
+    size = 24 if len(names) <= 3 else 20 if len(names) <= 5 else 17
+    lead = size + 7
     gf = "gf" in sizes
     block = lead * len(names) + (22 if gf else 0)
-    space_top, space_bottom = y - 14, 160          # between the headline and the price boxes
-    y = space_bottom + (space_top - space_bottom + block) / 2 - size
-    c.setFont("BodyB", size); c.setFillColor(INK)
+    top, bottom = y - 14, 84
+    y = bottom + (top - bottom + block) / 2 - size
+    c.setFillColor(white); c.setFont("BodyB", size)
     for n in names:
         c.drawCentredString(cx, y, n); y -= lead
     if gf:
-        c.setFillColor(MUTED); c.setFont("Body", 12); c.drawCentredString(cx, y - 2, 'Gluten-free crust available (12")')
-    price_boxes(c, sizes, inner_l + 14, 86, inner_w - 28, 62, fill=RED, label=YELLOW, ink=white)
+        c.setFillColor(YELLOW); c.setFont("BodyB", 12.5); c.drawCentredString(cx, y - 2, 'Gluten-free crust available (12")')
+    # bottom band: behind this door
+    c.setFillColor(EMBER); c.roundRect(24, 24, W - 48, 46, 8, fill=1, stroke=0)
     c.setFillColor(INK)
-    w = spaced(c, "FIND IT RIGHT HERE", "Black", 13, cx, 50, .1, "center")
-    arrow(c, cx - w / 2 - 22, 46, 15, INK, down=True)
-    arrow(c, cx + w / 2 + 22, 46, 15, INK, down=True)
-
-
-def shelf(c, flavors, sizes):
-    W, H = landscape(letter)
-    talker(c, 0, flavors, sizes)
-    talker(c, W / 2, flavors, sizes)
-    c.setStrokeColor(MUTED); c.setLineWidth(0.75); c.setDash(4, 4); c.line(W / 2, 0, W / 2, H); c.setDash()
+    w = spaced(c, "BEHIND THIS DOOR", "Black", 15, cx, 41, .1, "center")
+    arrow(c, cx - w / 2 - 18, 38, 13, INK, down=True)
+    arrow(c, cx + w / 2 + 18, 38, 13, INK, down=True)
 
 
 # ---------------------------------------------------------------- window cling (12 x 18 in)
