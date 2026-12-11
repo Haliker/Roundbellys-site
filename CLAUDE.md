@@ -143,8 +143,9 @@ photo NOT used until Adam confirms the parents' OK.
    In-store signs (Dec 10 2026), `web/store_signs.py`: WholesaleCustomer.carries_flavors / carries_sizes (JSON lists,
    default = whole menu, 10/12/GF) set in the office (store form "In-store signs" checkboxes + Open buttons, admin URL
    /office/web/wholesalecustomer/<pk>/sign/<kind>/) or by the store at /wholesale/signs/ ("Signs & posters" nav).
-   Kinds: poster (Letter PDF), door (5x7 in freezer-door static cling, DOOR_IN - replaced the paper shelf talkers Dec 11:
-   Adam says anything placed with the pizzas ends up on a freezer door; no price boxes, "BEHIND THIS DOOR" band), cling (8x12 in PDF for a sign shop, CLING_IN; drawn at 12x18 and scaled),
+   Kinds: poster (Letter PDF), door (5x7 in freezer-door WATERPROOF VINYL STICKER, removable adhesive, DOOR_IN -
+   replaced the paper shelf talkers Dec 11: anything placed with the pizzas ends up on a freezer door, and static cling
+   won't hold on cold damp glass (Adam's research); no price boxes, "BEHIND THIS DOOR" band), cling (8x12 in PDF for a sign shop, CLING_IN; drawn at 12x18 and scaled),
    circle (8 in round cling, CIRCLE_IN, curved "NOW CARRYING" / "IN OUR FREEZER AISLE"; photo = bus-trees.webp cropped
    past the 2 people at the table, logo set across the bus on a dark fade - store_signs.round_photo), corner (10 in door-corner
    triangle, CORNER_IN, page 1 bottom-left / page 2 bottom-right; LOGO ONLY (Adam, Dec 10: photos get chopped by a triangle) - dark

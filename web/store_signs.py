@@ -3,8 +3,8 @@
 Each sign lists only the flavors (and sizes) that store carries - WholesaleCustomer.carries_flavors / carries_sizes,
 set in the office (Wholesale customers) or by the store on /wholesale/signs/.
   poster   - Letter 8.5x11 PDF (door, end cap, bulletin board)
-  door     - 5x7 in static cling for the outside of the freezer door (signs with the pizzas always end up on
-             a freezer door: no paper, no price boxes - the store's own tags are inside)
+  door     - 5x7 in waterproof vinyl sticker (removable adhesive) for the outside of the freezer door. Signs with the
+             pizzas always end up on a freezer door; static cling won't hold on cold, damp glass. No price boxes.
   cling    - 8x12 in PDF for a sign shop (CLING_IN) (static cling or window film)
   social   - 1080x1080 JPG for the store's Facebook / Instagram ("Now at <store>")
 Prices are left blank: every store sets its own shelf price. Colors and fonts = the website's (the Bus).
@@ -27,13 +27,13 @@ CREAM, TAN, MUTED, SAND = HexColor("#fbf3e4"), HexColor("#ecd9b8"), HexColor("#5
 SIZE_LABEL = {"10": '10"', "12": '12"', "gf": 'Gluten-free 12"'}
 SITE = "roundbellyspizza.com"
 CLING_IN = (8, 12)  # window cling size in inches (keep it 2:3)
-DOOR_IN = (5, 7)    # freezer door cling, inches (keep it 5:7)
+DOOR_IN = (5, 7)    # freezer door sticker, inches (keep it 5:7)
 CIRCLE_IN = 8       # round cling diameter, inches
 CORNER_IN = 10      # corner decal: length of each straight edge, inches
 KINDS = {
     "poster": ("Store poster", "Letter size (8.5 x 11). Print it on any printer.", "Roundbellys-poster.pdf"),
-    "door": ("Freezer door cling", "5 x 7 in static cling for the outside of the freezer door, right in front of the "
-             "pizzas. Send to a sign shop.", "Roundbellys-freezer-door-cling.pdf"),
+    "door": ("Freezer door sticker", "5 x 7 in waterproof vinyl sticker for the outside of the freezer door, right in "
+             "front of the pizzas. Ask for removable adhesive so it peels off clean.", "Roundbellys-freezer-door-sticker.pdf"),
     "cling": ("Window cling", "8 x 12 in. Send this file to a sign shop or online printer.", "Roundbellys-window-cling.pdf"),
     "circle": ("Round window cling", "8 in circle with the Pizza Bus. Send to a sign shop.", "Roundbellys-round-cling.pdf"),
     "corner": ("Door corner decal", "10 in triangle for the bottom corner of a door or window. Page 1 = left corner, "
@@ -227,7 +227,7 @@ def poster(c, flavors, sizes):
     price_boxes(c, sizes, W - 36 - bw, 16, bw, 64)
 
 
-# ---------------------------------------------------------------- freezer door cling (5 x 7 in)
+# ---------------------------------------------------------------- freezer door sticker (5 x 7 in, waterproof vinyl)
 def door(c, flavors, sizes):
     W, H = 5 * 72, 7 * 72
     cx = W / 2
